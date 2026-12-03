@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "kind": "v2_paper_forward_test_protocol",
+  "protocol_id": "paper_m1_v1",
+  "decided_at": "2026-09-28",
+  "authority": "User request 2026-09-28 (\"这样吧，把我们项目里最优但是被拦了的策略，先拿来模拟交易试试\"), after the user handed the research programme to the assistant the same day (\"全程交给你了，继续吧\"). The assistant chose the candidate, the dates, the measures and the verdict rule below. This file was committed before any performance of M1 after HISTORY_END had been computed.",
+  "purpose": "Paper-trade the frozen M1 rule on data that arrived after the rule was frozen, to see whether its historical edge persists out of sample. A local, zero-risk forward observation: no orders, no account, no server. It is not a validation-channel read, it does not change M1's formal verdict and it cannot authorize trading.",
+  "candidate": {
+    "trial_id": "b36754bcef43b110",
+    "spec_id": "binance_metrics_v3_m1_deleveraging_reversal_001",
+    "spec_source": "quantbox/research/binance_metrics_m1.py M1_FORMAL_SPEC",
+    "spec_sha256": "14369ed03dfbee9a4aacdcec98d7bb3efc3a605103e97c37c41dc67ce24d9009",
+    "spec_sha256_rule": "v2_validation_channel.document_sha256 (canonical JSON) of M1_FORMAL_SPEC; a read refuses any other spec",
+    "rule_summary": "29 symbols (sorted AUDIT_PASSED_SYMBOLS). At decision hour t: |r24| over the last 24 closed OKX hours is in the symbol's prior expanding top 10% and the Binance open-interest notional change oi24 < 0; fade the move at the open of t+1h, hold 24h, exit at the open 24h after entry; 24h same-symbol cooldown; leverage 5, no stop; frozen v2.27 costs (5 bps taker, per-symbol slippage tiers, funding per actual settlement)",
+    "formal_look": {
+      "artifact": "reports/binance_metrics_v3/m1_formal_result.json",
+      "completed_at": "2026-08-22T03:10:36+00:00",
+      "window": "2022-02-27 .. 2025-09-06",
+      "n_events": 2451,
+      "events_per_day": 1.904429,
+      "per_event_sr": 0.083585,
+      "dsr": 0.957517,
+      "dsr_n_trials": 84,
+      "sr0": 0.049874,
+      "avg_net_margin_ret": 0.033308,
+      "median_net_margin_ret": 0.041594,
+      "positive_rate": 0.5712,
+      "liquidation_events": 102,
+      "edge_over_cost_ratio": 4.27,
+      "shuffle_perm_p": 0.004975,
+      "blockers": [
+        "REJECT_LIQUIDATION",
+        "MECHANISM_PREDICTION_NOT_CONFIRMED",
+        "AMPLIFIED_SHOCK_LIQUIDATION(151_events)",
+        "FUNDING_PERSISTENCE_BREAKS_EDGE(-1.33<3.0)",
+        "MAX_ADVERSE_EXCURSION_EXCEEDS_TOLERANCE(0.1960)"
+      ]
+    },
+    "why_this_candidate": "The best blocked look in the global ledger: the only trial whose deflated Sharpe passes at the global N (0.9575 at N = 84), with the highest edge over cost (4.27; next best 3.09 on 130 events with DSR 0.047) and a distinctive shuffle test. It was blocked for tail risk and an unconfirmed mechanism, not for lack of edge. Earlier notes (CRYPTO_BRIEF_HANDOFF 15.13) named basis-72h miner_20260816T144131Z_g005 as the best look; that was wrong: g005 has DSR 0.078 at its N and edge over cost 2.46 on 265 baskets.",
+    "formal_verdict": "unchanged: M1 stays rejected in the global ledger. This test neither re-reads nor amends the formal look, adds no trial to the global ledger, and the hunting ground stays closed to the validation channel (candidate_spec_v2._POLICY_CLOSED_HUNTING_GROUNDS)"
+  },
+  "schedule": {
+    "rule_frozen_at": "2026-08-22 (M1_FORMAL_SPEC created_at 2026-08-22T00:00:00+00:00; formal look completed 2026-08-22T03:10:36+00:00)",
+    "start": "2026-08-23",
+    "start_rule": "the first 00:00 UTC strictly after the day the rule was frozen (the validation channel's next_utc_midnight_after_freeze); exclusive",
+    "start_legitimacy": "The rule was frozen before any bar of the membership existed, so it cannot have been fitted to it. No performance of M1 after HISTORY_END (2026-07-12) has been computed or recorded: the execution shell refuses as_of past HISTORY_END without a validation-channel authorization, and M1 may not enter the channel. Data between HISTORY_END and the start is not used by this test.",
+    "end": "2027-03-21",
+    "end_rule": "start + horizon_days; inclusive (an entry at 2027-03-21 00:00 UTC belongs to the test)",
+    "horizon_derivation": {
+      "function": "v2_validation_channel.horizon_for_planning_sr",
+      "arguments": {
+        "n_shortlist": 1,
+        "planning_per_event_sr": 0.083585,
+        "events_per_day": 1.904429,
+        "rule": "validation_channel_v1 horizon_rule (min 90 days, step 30 days)",
+        "power": 0.5
+      },
+      "result": {"min_events": 390, "days_needed": 205, "horizon_days": 210},
+      "planning_sr_note": "the undeflated in-sample SR: the test asks whether the in-sample edge persists, not whether a deflated remainder does (see power)"
+    },
+    "final_read": "the first read whose data cover the whole membership: Binance metrics through the decision hour 2027-03-20 23:00 UTC and, for every symbol, closed OKX bars and fetched funding through 2027-03-22 00:00 UTC (the last possible planned exit), so that every member is closed; the earliest such read is about 2027-03-22 01:00 UTC",
+    "interim_reads": "display only, any number, each logged: no early stop with a claim, no early verdict, no extension of the end date, no change of any rule after a read"
+  },
+  "data": {
+    "root": "data/crypto_paper (gitignored, separate from the research corpus, which this test never modifies)",
+    "okx": {
+      "seed": "copy ohlcv_1h.parquet, funding.parquet, funding_known_gaps.json and manifest_1h.json from the 29 research dirs data/crypto_perp/okx/<CCY>-USDT-SWAP (bars through 2026-08-22 09:00 UTC); the source sha256 of every copied file is recorded",
+      "update": "OKX public REST only, no key: closed 1h trade candles and realized funding after the last stored row are appended; stored rows are never rewritten; the last stored rows are re-fetched and any difference is disclosed, not applied",
+      "funding_gap": "a fetched funding tail that starts more than 24h after the last stored settlement is not appended and blocks reads until the protocol is amended (OKX serves about three months of funding history, so update at least every 60 days)",
+      "missing_bars": "no bar is filled or guessed; if a member's entry or exit bar is missing, the read fails closed (read_failure) and the gap is disclosed"
+    },
+    "binance_metrics": {
+      "forward_archives": "Binance Vision daily metrics archives from 2026-08-19 on, each verified against its official .CHECKSUM before parsing (binance_vision.verify_checksum and parse_metrics_csv), merged in date order keeping the later file on identical timestamps (the importer's rule)",
+      "hourly_panel": "v1 hourly panel rows (data/crypto_research/binance_metrics_hourly_v1.parquet, the 29 symbols, through 2026-08-20 23:00) followed by forward rows from 2026-08-21 00:00 aligned with the unchanged align_metrics_asof (backward as-of, max source age 15 minutes); the panel ends at 23:00 of the last day for which every symbol has an archive",
+      "overlap_check": "2026-08-20 00:00..23:00 re-aligned from the forward archives must equal the v1 rows exactly (values and source timestamps), else the panel is not built"
+    },
+    "pit_join": "rebuilt at every read from 2021-01-01 00:00 to the read's as_of with the unchanged build_pit_join and audit_pit_join. A PaperForwardGrant, minted only by v2_paper_m1 after the read_open ledger entry, lets their grid pass HISTORY_END up to that as_of. Every row at or before HISTORY_END must equal the frozen v1 join (data/crypto_research/binance_metrics_okx_pit_v1.parquet) in every column, else the read fails",
+    "as_of": "the latest decision hour for which every input exists: min(end of the hourly panel, each symbol's last closed OKX bar - 1h, each symbol's last funding fetch - 1h), floored to the hour",
+    "network": "public endpoints only (OKX REST, Binance Vision); no API key, no account access, no order endpoint"
+  },
+  "evaluation": {
+    "signals": "build_m1_signal_frame on the paper join with M1_FORMAL_SPEC, only backtest_window.end moved to as_of + 25h; backtest_window.start stays 2022-02-27, so the expanding percentiles, warm-up and cooldown chain are those of the frozen rule running continuously since 2022",
+    "membership": "start < entry_ts <= end (both 00:00 UTC); signal rows outside it are dropped before anything is settled, so no historical trade is settled and no historical return is recomputed",
+    "closed_trade": "a member whose planned exit bar (entry + 24h) is in the symbol's closed OKX data and whose funding was fetched at least 1h after that exit; only closed members enter a statistic",
+    "open_positions": "members not yet closed are listed separately, marked at the last closed bar with whether the 5x liquidation price was touched, and never pooled with closed trades",
+    "primary_measure": "net_margin_ret at 5x, no stop: v2_execution_shell.m1_signal_rows_to_events(leverage=5) then settle_event(leverage=5, backtest_config_for_spec(M1_FORMAL_SPEC)), the formal look's path (wick and gap liquidation on the real path, funding per settlement, v2.27 slippage tiers)",
+    "secondary_measure": "the same signal rows at 1x: m1_signal_rows_to_events(leverage=1) and settle_event(leverage=1), the unlevered 24h fade net of the same per-side costs; disclosure only",
+    "notional_margin_usdt": 100,
+    "disclosed_each_read": [
+      "closed members: n, mean, median, positive rate, per-event SR, t = SR * sqrt(n - 1), normal 95% interval of the mean, sum",
+      "liquidations, exit reasons, worst trade, per-symbol counts",
+      "deflated_sharpe(n_trials=1) of the primary measure, labelled interim until the final read",
+      "the formal look's in-sample figures for comparison",
+      "a notional paper account: every closed trade with notional_margin_usdt of margin, total P&L and peak margin in use",
+      "open positions"
+    ]
+  },
+  "verdict_rule": {
+    "when": "once, in the final read; the ledger refuses a second verdict and any read after it",
+    "supported": "v2_trial_ledger.deflated_sharpe(primary net_margin_ret of every member, n_trials=1).passed (DSR >= 0.95 with at least 20 events) and mean primary net_margin_ret > 0",
+    "otherwise": "not_supported, with the reasons",
+    "liquidations": "disclosed, not a verdict criterion: the test asks whether the edge persists. M1 at 5x without a stop is unacceptable to trade whatever the verdict (102 liquidations in-sample)",
+    "stopping_early": "allowed at any time; it produces no verdict and is reported as stopped without a verdict"
+  },
+  "power": {
+    "if_in_sample_sr_is_true": "per-event SR 0.083585 over the planned 390 events gives about even odds of supported (expected z about 1.65 against a one-sided 5% bar); 80% would need 888 events (467 days)",
+    "if_deflated_by_the_search": "the formal look's SR0 at N = 84 is 0.049874; the remainder 0.033711 would need 2384 events (1252 days) for even odds",
+    "reading": "not_supported cannot tell no edge from a smaller edge; the disclosed mean and its interval can. supported would be evidence that the fade effect persisted after the freeze"
+  },
+  "consequences": {
+    "if_supported": "no trading. The next step would be a new, safer spec (lower leverage and a stop, a new template) through the validation channel, after a separate decision to reopen this hunting ground; the funding-persistence gate (-1.33 in-sample) is its likely obstacle",
+    "if_not_supported": "M1 stays rejected; the paper result is recorded in the docs"
+  },
+  "ledger": {
+    "path": "reports/v2_paper_ledger.jsonl",
+    "format": "JSON lines, hash-chained (domain v2_paper_ledger/chain/v1), appended under a process lock",
+    "entries": {
+      "register": "first entry: binds the protocol sha256 and the candidate before the first read",
+      "read_open": "written before the PIT join is built past HISTORY_END and before any signal or return is computed; records as_of, the data state and the code commit",
+      "read_result": "the artifact path and sha256 and the headline figures",
+      "read_failure": "any error after read_open; the read still counts",
+      "verdict": "once, in the final read"
+    },
+    "code_identity": "each read records the git commit and refuses to run with uncommitted changes in the evaluation modules",
+    "look_log": "paper reads are forward reads under this protocol and are recorded in this ledger, not in the look log (history scope only)"
+  },
+  "artifacts": "reports/v2_paper/m1/read_<index>_<as_of>.json",
+  "does_not_authorize": [
+    "orders of any kind, real or demo, and any account access or API key",
+    "changing M1_FORMAL_SPEC, its formal verdict or the global trial ledger",
+    "entering M1 or a variant of it into the validation channel",
+    "moving HISTORY_END",
+    "changing this protocol after its first read; a change is a new protocol version that must disclose every read made under this one"
+  ]
+}

@@ -1,0 +1,32 @@
+# Linux deployment artifacts must keep LF endings (CRLF breaks bash/systemd on Linux).
+deploy/linux/*.sh text eol=lf
+deploy/linux/quantbox-release text eol=lf
+deploy/linux/*.sudoers text eol=lf
+deploy/linux/*.service text eol=lf
+deploy/linux/*.timer text eol=lf
+deploy/linux/public_entrance/** text eol=lf
+deploy/windows/*.ps1 text eol=crlf
+deploy/windows/*.bat text eol=crlf
+scripts/*.ps1 text eol=crlf
+scripts/*.bat text eol=crlf
+
+# Frozen research protocols are hashed into evidence packages; keep bytes stable
+# across checkouts (protocol_sha256 also hashes the canonical document, this is
+# belt-and-braces so protocol_file_sha256 stays comparable too).
+quantbox/research/protocols/*.json text eol=lf
+
+# Miner constitution is hashed into every batch report
+# (generator.constitution_sha256); keep working-tree bytes stable so the file
+# hash stays comparable across checkouts. The code path reads it in text mode,
+# so the recorded hash is CRLF-insensitive either way (pinned by a test) --
+# this line is what keeps a plain `Get-FileHash` / `sha256sum` on the file
+# agreeing with the recorded value instead of raising a false alarm.
+configs/miner_constitution.md text eol=lf
+
+# Keep local account/config state out of `git archive` deploy packages (D0 boundary).
+# export-ignore only affects `git archive`, not normal checkout.
+paper_account_momentum_backup.json export-ignore
+okx_demo_config.json export-ignore
+live_config.json export-ignore
+ashare_holdings.json export-ignore
+notify_config.json export-ignore

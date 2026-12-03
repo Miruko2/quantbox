@@ -1,0 +1,66 @@
+[tool.ruff]
+# 本项目没有打包需求，pyproject.toml 目前只承载 lint 配置。
+target-version = "py313"
+line-length = 100
+extend-exclude = [".venv", "_scratch", ".pytest_tmp", "references", "deploy_stage"]
+
+# ============================================================================
+# 设计取向：**窄而强的闸门**，而不是宽而几乎全被 ignore 的闸门。
+#
+# 实测这个仓库在 ruff 全量默认规则下有约 6,978 条命中，其中约 6,400 条是
+# RUF001/002/003——全项目注释与 docstring 都用中文，全角标点被判成"歧义字符"。
+# 剩下的绝大多数是风格项（UP017 269 条、PERF401 27 条…）。若为了"看起来接了 lint"
+# 而把它们统统 ignore，闸门就只是装饰。
+#
+# 所以这里只选**命中即几乎必定是 bug** 的规则，使 `ruff check quantbox tests`
+# 今天就退 0，从而可以直接当回归闸门（CI / 提交前）用。
+#
+# 这套配置引入时实测抓到两个真缺陷：
+#   * harness.py:666 `FeeModel` 未定义（F821）——`cost_source="perpetual_snapshot"`
+#     一调用就 NameError，而 AI_SELF_IMPROVE_LOG 把该路径记作可用，且无测试覆盖；
+#   * screen_backtest.py:440 事件权重被循环变量闭包捕获（B023），且每个快照日重算一遍。
+#
+# 风格类存量另见下方 backlog 注释，按需单独开一轮，不要混进业务提交。
+# ============================================================================
+
+[tool.ruff.lint]
+select = [
+    "E9",     # 语法/IO 错误
+    "F821",   # 未定义名 —— 必须恒为 0
+    "F811",   # 同名重复定义（后者静默覆盖前者）
+    "F502", "F506", "F522", "F524",  # % / format 参数不匹配
+    "F602", "F631", "F632", "F633",  # `in` 用错、断言元组恒真、is 比字面量
+    "F701", "F702", "F706", "F707",  # 语法位置错误
+    "F811",
+    "B002", "B003", "B004", "B005", "B006", "B012", "B014", "B015",
+    "B017", "B018", "B023", "B025", "B026", "B029", "B032",
+    "PLE",    # pylint error 类
+    "ASYNC1", # 异步阻塞调用
+]
+
+# 说明：以下为**有意不纳入闸门**的存量风格项，条数为引入时实测值。
+# 想逐步收敛就把对应规则挪进上面的 select，单独一轮修完再提交：
+#   RUF001/002/003 (~6400) 中文全角标点 —— 永久不收，与本项目语言选择冲突
+#   UP017   (269) datetime.timezone.utc -> datetime.UTC
+#   RUF046   (99) 冗余 int() 包装
+#   DTZ005   (82) datetime.now() 无 tzinfo —— 真问题（跨 UTC/Asia-Shanghai），值得优先
+#   I001     (72) import 未排序
+#   BLE001   (65) 宽异常捕获 —— 本项目的失败分类范式，有意为之
+#   F401     (48) 未用导入 —— **危险**：多处是有意 re-export（测试按模块私有名导入），
+#                 禁止 `ruff --fix` 无脑删；已给 core.hashing 的 8 处加 noqa 兜底
+#   B008     (51) field(default_factory=...) 被判成默认参数里调用函数
+#   S110/S112 (59) try-except-pass/continue —— 降级链与逐股跳过坏数据，有意为之
+#   PERF401  (27) 手写循环可改推导式
+#   B905     (23) zip 未写 strict= —— **可能是真 bug**（长度不等时静默截断），建议优先收
+#   B904     (15) except 内 raise 未 from —— 丢失异常链，影响 fail-closed 诊断可读性
+#   F841     (16) 未用局部变量 —— 其中若干可能是真逻辑遗漏，值得人工过一遍
+
+[tool.ruff.lint.per-file-ignores]
+# `_atr()` 闭包只在同一轮循环内被消费（下一行就调用），不会逃逸；B023 是静态
+# 启发式看不出这一点。缓存本身是刻意为之（pandas ewm 每 bar 开销大）。
+"quantbox/strategies/regime_adaptive.py" = ["B023"]
+# 测试里刻意用 assert 断言私有实现与边界数据。
+"tests/**" = ["B011", "B017", "B018"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["pandas.Timestamp", "pathlib.Path"]

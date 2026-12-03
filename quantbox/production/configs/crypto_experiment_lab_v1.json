@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "lab_version": "crypto_controlled_experiment_lab_v1",
+  "locked_at": "2026-07-16T13:20:00Z",
+  "source_analysis_version": "crypto_radar_forward_analysis_v1",
+  "source_analysis_protocol_sha256": "cbbfd92ce12f72c66d985ac2d7dff3228836a0b8d04cd59285c990c540cd7c31",
+  "specification_contract": {
+    "allowed_modes": [
+      "schema_validation",
+      "synthetic_fixture",
+      "dry_run",
+      "historical_forward_experiment"
+    ],
+    "pre_maturity_allowed_modes": [
+      "schema_validation",
+      "synthetic_fixture",
+      "dry_run"
+    ],
+    "real_data_mode": "historical_forward_experiment",
+    "real_data_source": "verified_crypto_radar_forward_artifacts",
+    "synthetic_data_source": "synthetic_fixture_v1",
+    "allowed_candidate_change_types": [
+      "signal_rule_single_change",
+      "feature_ablation_single_change",
+      "risk_rule_single_change"
+    ],
+    "max_changed_fields": 1,
+    "max_candidates": 1,
+    "require_holdout_unconsumed": true,
+    "forbid_parameter_grid": true
+  },
+  "statistical_contract": {
+    "cost_model": {
+      "name": "crypto_radar_forward_v1_frozen_cost",
+      "round_trip_bps": 20.0
+    },
+    "primary_endpoint": "relative_btc_return_t24",
+    "guardrail": "net_return_after_frozen_cost",
+    "benchmark": "BTC_USDT_same_window",
+    "independent_unit": "signal_close_cluster",
+    "within_cluster_aggregation": "equal_weight_mean",
+    "stop_conditions": {
+      "stop_on_protocol_mismatch": true,
+      "stop_on_data_quality_failure": true,
+      "stop_on_future_data": true,
+      "stop_after_one_candidate": true
+    }
+  },
+  "readiness_binding": {
+    "require_verified_analysis": true,
+    "allowed_analysis_statuses": ["ready_pass", "ready_reject"],
+    "min_calendar_days": 30,
+    "min_starting_episode_starts": 30,
+    "min_mature_primary_outcomes": 30,
+    "min_primary_signal_clusters": 20,
+    "require_data_quality_clear": true
+  },
+  "artifact_contract": {
+    "root_name": "crypto_experiment_lab",
+    "spec_kind": "crypto_controlled_experiment_spec_v1",
+    "result_kind": "crypto_controlled_experiment_result_v1",
+    "append_only": true,
+    "idempotent_exact_replay": true,
+    "tamper_evident_sha256": true
+  },
+  "semantics": {
+    "structural_only_before_maturity": true,
+    "automatic_parameter_search": false,
+    "automatic_candidate_generation": false,
+    "automatic_queue": false,
+    "champion_promotion": false,
+    "holdout_consumption": false,
+    "okx_demo_enablement": false,
+    "account_access": false,
+    "order_entry": false
+  }
+}

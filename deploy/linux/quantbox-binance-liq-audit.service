@@ -1,0 +1,24 @@
+[Unit]
+Description=Quantbox read-only Binance force-order collector heartbeat audit
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# health.json older than 15 minutes = collector silent-dead. Must stay red.
+# No SuccessExitStatus rewriting.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data binance-liq-audit
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-binance-liq-audit.timer only.

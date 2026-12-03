@@ -1,0 +1,41 @@
+[Unit]
+Description=Quantbox A-share daily trigger schedule (Asia/Shanghai, weekdays)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# Three pre-open recovery attempts plus four after the A-share close, all in
+# explicit Shanghai time.  The morning runs target the latest prior trading
+# day and are the last safe chance to capture a missed PIT snapshot before live
+# quotes start changing.  Every path is idempotent per (date, frozen config).
+#
+# Why three morning attempts instead of one (2026-08-22, after losing 2026-08-13):
+# that day's four close-time attempts all failed ("全市场快照不可用(东财+新浪均被
+# 拦截)"), and the single 06:10 recovery on 08-14 never fired - `Persistent=true`
+# only caught up at 09:13, two minutes before `select_daily_observation_date`'s
+# 09:15 cutoff, and that attempt hit the blocked sources too.  One shot inside a
+# nine-hour legal window was the actual single point of failure.  The PIT for
+# 08-13 is now unrecoverable, which cost the A3 formal gate a full month
+# (first eligible month pair 2026-08+2026-09 -> 2026-09+2026-10).
+#
+# What must NOT be "fixed" here: widening WHICH dates the morning run may target.
+# Before 09:15 the live spot snapshot still represents the last completed session,
+# so only that one session can be captured.  Labelling a later session's quotes as
+# an older date is exactly the PIT falsification the observer refuses to do.
+# Extra attempts buy more chances at the *same* legitimate target, nothing more.
+#
+# 08:10 is the last morning attempt on purpose: it leaves 65 minutes before the
+# 09:15 cutoff, and corpus_gap_monitor.RECOVERY_DEADLINE (08:40) must stay after
+# it - otherwise the monitor would call a still-recoverable day overdue.  The
+# coupling is asserted by tests, not by this comment.
+OnCalendar=Mon..Sat 06:10 Asia/Shanghai
+OnCalendar=Mon..Sat 07:10 Asia/Shanghai
+OnCalendar=Mon..Sat 08:10 Asia/Shanghai
+OnCalendar=Mon..Fri 15:40 Asia/Shanghai
+OnCalendar=Mon..Fri 16:10 Asia/Shanghai
+OnCalendar=Mon..Fri 16:40 Asia/Shanghai
+OnCalendar=Mon..Fri 17:10 Asia/Shanghai
+Persistent=true
+Unit=quantbox-ashare-trigger.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-qb-access="full" class="qb-boot">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>quantbox 面板</title>
+<meta name="theme-color" content="#070a11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="quantbox">
+<link rel="manifest" href="/static/manifest.json" crossorigin="use-credentials">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<script defer src="/static/echarts.min.js"></script>
+<link rel="stylesheet" href="/static/css/qb.css?v=7">
+</head>
+<body>
+<div id="qb-bg" aria-hidden="true"></div>
+<header>
+  <h1>quant<span>box</span></h1>
+  <nav id="nav">
+    <!--qb:full-only--><button data-group="today" class="active">今日决策</button><!--/qb:full-only-->
+    <button data-group="paper">模拟交易</button>
+    <!--qb:full-only--><button data-group="research">研究验证</button>
+    <button data-group="market">行情</button>
+    <button data-group="system">系统</button><!--/qb:full-only-->
+  </nav>
+  <span id="refresh-hint"></span>
+  <!-- 模拟交易页的读数状态（电脑；只在该页显示，照 v3 效果图放在顶栏右侧）。"⟳"只重新拉一次接口 -->
+  <span class="pp-hstat"><span id="pp-status-line" class="pp-pill" role="status">加载中…</span><button type="button" class="pp-rf" data-pp-refresh title="重新读取一次" aria-label="刷新模拟交易数据">⟳</button></span>
+  <span id="qb-ro-pill" class="qb-ro-pill">公网只读 · 仅模拟交易</span>
+  <div class="qb-wp-ctl" role="group" aria-label="壁纸">
+    <button type="button" id="qb-wp-next" data-qb-wp="next" title="换一张壁纸">换一张</button>
+  </div>
+  <span id="health-badge" class="health-badge" title="数据源健康(点击查看明细)">·</span>
+</header>
+<!--qb:full-only-->
+<!-- 顶部提醒条: 自动运行/止损/数据源异常 -->
+<div id="alert-bar" class="qb-alert" style="display:none"></div>
+<!--/qb:full-only-->
+<!-- 二级子导航(随一级tab切换) -->
+<div id="subnav-wrap" class="qb-subnav">
+  <nav id="subnav" class="seg"></nav>
+</div>
+<main>
+
+<!--qb:full-only-->
+<!-- ============ 决策驾驶舱(首页) ============ -->
+<div class="page active" id="page-cockpit">
+  <div id="cp-stale" style="display:none;color:#f85149;font-size:13px;margin-bottom:10px"></div>
+  <div id="cp-observation" class="panel"></div>
+  <div class="panel">
+    <h3 id="cp-intersection-title">聪明钱榜 ∩ ML排序榜</h3>
+    <div id="cp-contract-warn"></div>
+<div id="cp-intersection"></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div class="panel">
+      <h3>四榜 Top5 <select id="cp-track-sel" style="float:right;font-size:12px">
+        <option value="smart">聪明钱</option>
+        <option value="forecast">业绩预增</option>
+        <option value="ml">ML排序</option>
+        <option value="tech">技术启动</option>
+      </select></h3>
+      <div id="cp-top5"></div>
+    </div>
+    <div class="panel">
+      <h3>榜单追踪最近 3 期</h3>
+      <div id="cp-track-recent"></div>
+      <div id="cp-track-outcomes" style="margin-top:8px"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>大盘状态</h3>
+    <div id="cp-regime" style="color:var(--muted)">加载中...</div>
+  </div>
+</div>
+<!--/qb:full-only-->
+
+<!-- ============ 模拟交易（M1 纸面记账，只读；版式照 v3 效果图） ============ -->
+<div class="page" id="page-paper">
+  <!-- 标题行：手机，以及电脑上没有壁纸横幅时显示 -->
+  <div class="pp-ptop">
+    <div><div class="pp-ptitle">模拟交易</div><div class="pp-psub">M1 去杠杆反转 · 5x<span class="pp-d"> · 纸面记账，不下单</span></div></div>
+    <span class="pp-pstat"><span id="pp-pill" class="pp-pill" role="status">加载中…</span><button type="button" class="pp-rf" data-pp-refresh title="重新读取一次" aria-label="刷新模拟交易数据">⟳</button></span>
+  </div>
+  <!-- 壁纸横幅：电脑上清晰显示壁纸；手机上是透明的 peek 区，露出底层壁纸；没有壁纸时隐藏 -->
+  <div id="pp-banner" class="pp-banner">
+    <div class="pp-banner-txt">
+      <div class="pp-banner-title">模拟交易</div>
+      <div class="pp-banner-sub">M1 去杠杆反转 · 5x · 纸面记账，不下单</div>
+    </div>
+    <div class="pp-banner-act">
+      <button type="button" data-qb-wp="next" title="换一张壁纸">⟳ 换一张</button>
+    </div>
+    <div class="pp-banner-credit">壁纸：t.alcy.cc<span class="pp-d"> 随机二次元图</span> · 版权归原画师</div>
+  </div>
+  <div id="pp-warnings"></div>
+  <div class="pp-hero">
+    <div class="card pp-hero-card">
+      <!-- 虚拟本金固定 1 万（不提供切换），收益率按它算 -->
+      <div class="pp-title pp-hero-head">
+        <div class="pp-lbl"><em>PAPER<span class="pp-d"> · M1</span></em>累计净利润<span class="pp-d pp-wide">（5x · 已平仓）</span></div>
+        <div class="pp-cap"><span class="pp-cap-label"><span class="pp-d pp-wide">虚拟</span>本金 1 万</span></div>
+      </div>
+      <div id="pp-hero" class="pp-big"></div>
+      <div id="pp-hero-sub" class="pp-sub"></div>
+      <div id="pp-chips" class="pp-chips"></div>
+    </div>
+    <div class="card pp-eq-card">
+      <div class="pp-title"><div class="pp-lbl"><em>EQUITY</em>资金曲线 · 点阵</div><span id="pp-dots-equity-note"></span></div>
+      <div id="pp-dots-equity" class="pp-dots"></div>
+      <div id="pp-dots-equity-ends" class="pp-ends"></div>
+    </div>
+  </div>
+  <div class="pp-stats" id="pp-stats"></div>
+  <div class="pp-row3">
+    <div class="card">
+      <div class="pp-title"><div class="pp-lbl"><em>DAILY</em>每日盈亏 · 点阵柱</div><span id="pp-dots-daily-note"></span></div>
+      <div id="pp-dots-daily" class="pp-dots"></div>
+      <div id="pp-dots-daily-ends" class="pp-ends"></div>
+    </div>
+    <div class="card">
+      <div class="pp-title"><div class="pp-lbl"><em>CALENDAR</em>点阵日历</div><span id="pp-dots-cal-note"></span></div>
+      <div id="pp-dots-cal" class="pp-dots"></div>
+      <div class="pp-legend"><i class="win"></i>盈利<i class="loss"></i>亏损<i class="none"></i>无平仓<i class="ring"></i>有强平</div>
+    </div>
+  </div>
+  <div class="pp-row4">
+    <div class="card">
+      <div class="pp-title"><div class="pp-lbl"><em>OPEN</em>当前持仓</div><span id="pp-next-run"></span></div>
+      <div id="pp-open-sum"></div>
+    </div>
+    <div class="card">
+      <div class="pp-title"><div class="pp-lbl"><em>TRADES</em>最近成交</div><a href="#pp-detail" id="pp-recent-note" class="pp-jump"></a></div>
+      <div id="pp-recent"></div>
+    </div>
+  </div>
+  <div id="pp-foot" class="pp-foot"></div>
+
+  <!-- 明细：原有的带提示框图表、完整成交表、对比与读数说明 -->
+  <div class="pp-sec" id="pp-detail"><span>明细</span><i></i></div>
+  <div class="panel">
+    <h3>资金曲线（已平仓成交，按虚拟本金）</h3>
+    <div id="pp-equity" class="chart paper-chart" role="img" aria-label="资金曲线"></div>
+    <p id="pp-equity-text" class="sr-only"></p>
+  </div>
+  <div class="paper-grid">
+    <div class="panel">
+      <h3>回撤（5x）</h3>
+      <div id="pp-drawdown" class="chart paper-chart-sm" role="img" aria-label="回撤曲线"></div>
+    </div>
+    <div class="panel">
+      <h3>每日盈亏（按平仓日，UTC，5x）</h3>
+      <div id="pp-daily" class="chart paper-chart-sm" role="img" aria-label="每日盈亏柱状图"></div>
+    </div>
+  </div>
+  <div class="panel dense">
+    <h3>当前持仓（最近一次读数时）</h3>
+    <div id="pp-open" class="table-scroll"></div>
+  </div>
+  <div class="panel dense">
+    <h3>已平仓明细</h3>
+    <div class="toolbar">
+      <!-- 结果筛选：青色滑块跟着点击滑过去（qb_ui.js 按 .seg.qb-slide 接上）；币种：点开弹出窗口（paper.js） -->
+      <div class="seg qb-slide" id="pp-filter" role="group" aria-label="按结果筛选">
+        <button type="button" data-v="all" class="on" aria-pressed="true">全部</button>
+        <button type="button" data-v="win" aria-pressed="false">盈利</button>
+        <button type="button" data-v="loss" aria-pressed="false">亏损</button>
+        <button type="button" data-v="liq" aria-pressed="false">强平</button>
+      </div>
+      <button type="button" id="pp-symbol" class="qb-pick-btn" aria-haspopup="dialog" aria-expanded="false"><span class="sr-only">按币种筛选：</span><span class="qb-pick-v">全部币种</span><svg class="qb-pick-chev" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 4.6 6 7.6 9 4.6"/></svg></button>
+      <span id="pp-trade-count" class="paper-sub flat"></span>
+    </div>
+    <div id="pp-trades" class="table-scroll"></div>
+    <div id="pp-pager" class="paper-pager"></div>
+  </div>
+  <div class="paper-grid wk-grid">
+    <div class="panel dense">
+      <h3>5x、1x 与历史回测对比</h3>
+      <div id="pp-compare" class="table-scroll"></div>
+    </div>
+    <!-- 交易周报：一周一张（按平仓日 UTC 周一到周日），默认上一周，‹ › 翻周；电脑上排在对比表下面，
+         拉到和右边按币统计一样高。内容和背景图由 paper.js 的 ppWkRender 画 -->
+    <div class="card wk-card wk-empty" id="wk-card" role="group" aria-label="交易周报">
+      <div class="wk-imgs" aria-hidden="true"></div>
+      <div class="wk-in">
+        <div class="wk-tl"><div class="pp-lbl"><em>WEEKLY</em>交易周报</div><div class="wk-date"></div><div class="wk-sub"></div></div>
+        <div class="wk-nav">
+          <button type="button" data-wk="-1" aria-label="上一周" title="上一周"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3.5 5.5 8 10 12.5"/></svg></button>
+          <button type="button" data-wk="1" aria-label="下一周" title="下一周"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        </div>
+        <div class="wk-mid"><div class="wk-ly"></div><div class="wk-day"></div><div class="wk-gz"></div></div>
+        <div class="wk-bl"></div>
+        <div class="wk-br"><div class="wk-pl-lbl"></div><div class="wk-pl"></div><div class="wk-pl-sub"></div></div>
+      </div>
+    </div>
+    <div class="panel dense">
+      <h3>按币统计</h3>
+      <div id="pp-symbols" class="table-scroll"></div>
+    </div>
+  </div>
+  <div class="panel paper-meta" id="pp-meta"></div>
+</div>
+
+<!--qb:full-only-->
+<!-- ============ 账户总览 ============ -->
+<div class="page" id="page-overview">
+  <div class="cards" id="ov-cards"></div>
+  <div class="panel">
+    <h3>模拟盘权益曲线</h3>
+    <div id="ov-equity" class="chart" style="height:300px"></div>
+  </div>
+  <div class="panel">
+    <h3>当前持仓</h3>
+    <div id="ov-positions"></div>
+  </div>
+</div>
+
+<!-- ============ Crypto 启动雷达 ============ -->
+<div class="page" id="page-crypto-radar">
+  <div class="panel" style="border-color:#58a6ff">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0">Crypto 启动雷达</h3>
+        <div style="color:var(--muted);font-size:12px;margin-top:5px">
+          每个UTC小时自动观察 Top 20 USDT现货+永续交集；只使用已闭合1h K线。不是下单信号，不读取账户，不自动调参。
+        </div>
+      </div>
+      <button class="btn ghost" id="cr-refresh">刷新页面数据</button>
+    </div>
+  </div>
+  <div class="cards" id="cr-cards"></div>
+  <div id="cr-warnings"></div>
+  <div class="panel" style="overflow-x:auto"><div id="cr-table"></div></div>
+  <div class="panel" id="cr-meta" style="color:var(--muted);font-size:12px;line-height:1.8"></div>
+  <div class="panel">
+    <h3 style="margin-top:0">前向验证成熟度</h3>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+      信号只能从下一根完整1h bar入场；固定观察1/4/24/72h。结果只用于验证雷达，不会自动改阈值或获得交易权限。
+    </div>
+    <div class="cards" id="cr-forward-cards"></div>
+    <div id="cr-forward-warnings"></div>
+  </div>
+  <div class="panel" style="overflow-x:auto">
+    <h3 style="margin-top:0">分期限事实统计</h3>
+    <div id="cr-forward-summary"></div>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">冻结统计判定协议</h3>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+      正式主检验在更多样本出现前已经锁定；未达到门槛时隐藏收益统计，不允许自动选择期限、改阈值或晋级策略。
+    </div>
+    <div class="cards" id="cr-analysis-cards"></div>
+    <div id="cr-analysis-status"></div>
+    <div id="cr-analysis-meta" style="color:var(--muted);font-size:12px;line-height:1.8;margin-top:12px"></div>
+  </div>
+  <div class="panel">
+    <h3 style="margin-top:0">受控实验室（S6.1 合成执行层）</h3>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+      这里只展示实验治理、成熟度锁和有界合成执行器状态；执行器拒绝路径与真实 forward 数据，不提供自动优化、候选晋级或交易按钮。
+    </div>
+    <div class="cards" id="cr-lab-cards"></div>
+    <div id="cr-lab-status"></div>
+    <div id="cr-lab-meta" style="color:var(--muted);font-size:12px;line-height:1.8;margin-top:12px"></div>
+  </div>
+  <div class="panel" style="overflow-x:auto">
+    <h3 style="margin-top:0">最近信号结果</h3>
+    <div id="cr-forward-recent"></div>
+  </div>
+  <div class="panel" id="cr-forward-meta" style="color:var(--muted);font-size:12px;line-height:1.8"></div>
+</div>
+
+<!-- ============ 市场结构简报 ============ -->
+<div class="page" id="page-crypto-market-structure">
+  <div class="panel" style="border-color:#58a6ff">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0">市场结构简报</h3>
+        <div id="cms-disclaimer" style="color:var(--muted);font-size:12px;margin-top:5px">
+          只读状态分位数。不构成交易信号，没有方向建议。
+        </div>
+      </div>
+      <button class="btn ghost" id="cms-refresh">刷新页面数据</button>
+    </div>
+  </div>
+  <div class="cards" id="cms-cards"></div>
+  <div id="cms-warnings"></div>
+  <div class="panel" style="overflow-x:auto">
+    <h3 style="margin-top:0">截面离散度</h3>
+    <div id="cms-table"></div>
+  </div>
+  <div class="panel" style="overflow-x:auto">
+    <h3 style="margin-top:0">OI 象限（纯展示）</h3>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+      OI 7 日变化对照价格 7 日变化。只描述状态，不解释该做什么。
+    </div>
+    <div id="cms-oi"></div>
+  </div>
+  <div class="panel" id="cms-meta" style="color:var(--muted);font-size:12px;line-height:1.8"></div>
+</div>
+
+<!-- ============ 行情图表 ============ -->
+<div class="page" id="page-chart">
+  <div class="toolbar">
+    <div class="seg" id="ch-market">
+      <button data-v="crypto" class="on">加密货币</button>
+      <button data-v="ashare">A股</button>
+    </div>
+    <select id="ch-symbol"></select>
+    <input id="ch-search" list="ch-symbols-list" placeholder="搜索代码/名称(≥2字符)" style="width:200px;padding:4px 8px;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;border-radius:6px;font-size:13px">
+    <datalist id="ch-symbols-list"></datalist>
+    <span id="ch-status" style="color:var(--muted);font-size:12px"></span>
+    <div class="seg" id="ch-tf">
+      <button data-v="5m">5m</button>
+      <button data-v="15m" class="on">15m</button>
+      <button data-v="1h">1h</button>
+      <button data-v="4h">4h</button>
+      <button data-v="1d">1d</button>
+    </div>
+  </div>
+  <div class="panel"><div id="ch-kline" class="chart tall"></div></div>
+</div>
+
+<!-- ============ 订单/事件 ============ -->
+<div class="page" id="page-orders">
+  <div class="panel">
+    <h3>成交记录（模拟盘）</h3>
+    <div id="od-trades"></div>
+  </div>
+  <div class="panel">
+    <h3>事件流（信号 / 风控拦截 / 引擎）</h3>
+    <div class="toolbar">
+      <div class="seg" id="od-kind">
+        <button data-v="" class="on">全部</button>
+        <button data-v="signal">信号</button>
+        <button data-v="fill">成交</button>
+        <button data-v="guard_reject">风控拦截</button>
+        <button data-v="error">错误</button>
+      </div>
+    </div>
+    <div id="od-events"></div>
+  </div>
+</div>
+
+<!-- ============ A股选股 ============ -->
+<div class="page" id="page-screen">
+  <div class="toolbar">
+    <select id="sc-date"></select>
+    <div class="seg" id="sc-track">
+      <button data-v="smart" class="on">聪明钱</button>
+      <button data-v="forecast">业绩预增</button>
+      <button data-v="ml">ML排序</button>
+      <button data-v="tech">技术启动</button>
+      <button data-v="legacy_combined" style="opacity:.6">综合榜(退役)</button>
+    </div>
+    <span id="sc-stats" style="color:var(--muted)"></span>
+  </div>
+  <div class="panel"><div id="sc-table"></div></div>
+  <div style="color:var(--muted);font-size:12px;margin:-10px 0 16px 4px">
+    操作建议为量化规则分类(鼠标悬停看参考位): <span class="badge b-short">短线关注</span> 刚突破且未过热, 观察5-15个交易日 ·
+    <span class="badge b-mid">中线跟踪</span> 趋势结构完整, 周期1-3个月 ·
+    <span class="badge b-wait">观望</span> 过热或信号不完整, 等回调/确认 ·
+    <span class="badge b-avoid">回避</span> 负面事件主导 — 仅供研究, 不构成投资建议<br>
+    历史回测(近一年, 周调仓Top10, 含成本): 聪明钱榜风格 +15%/夏普1.0-1.3, 纯技术 +4%, 综合分 -8% — 事件驱动是目前唯一有效的排序, 优先看聪明钱/业绩预增两榜(reports/screener_*_full.json 有完整对比)
+  </div>
+  <div id="sc-radar"></div>
+</div>
+
+<!-- ============ 我的持仓 ============ -->
+<div class="page" id="page-holdings">
+  <div class="toolbar">
+    <button class="btn" id="hd-add-btn">+ 添加持仓</button>
+    <span id="hd-broken-alert" style="color:#f85149;font-size:13px;display:none"></span>
+  </div>
+  <div class="panel"><div id="hd-table"></div></div>
+</div>
+
+<!-- 添加持仓弹窗 -->
+<div id="hd-form" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:1000">
+  <div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:20px;max-width:420px;margin:80px auto">
+    <h3 style="margin-top:0">添加持仓</h3>
+    <div style="display:grid;gap:10px">
+      <input id="hd-symbol" placeholder="代码(如 600519)" style="padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+      <input id="hd-name" placeholder="名称(可选)" style="padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+      <div style="display:flex;gap:8px">
+        <input id="hd-price" type="number" step="0.01" placeholder="买入价" style="flex:1;padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+        <input id="hd-qty" type="number" step="100" placeholder="数量(股)" style="flex:1;padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+      </div>
+      <div style="display:flex;gap:8px">
+        <input id="hd-date" type="date" style="flex:1;padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+        <input id="hd-stop" type="number" step="0.01" placeholder="止损价(留空自动解析)" style="flex:1;padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+      </div>
+      <input id="hd-note" placeholder="备注(可选)" style="padding:6px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;border-radius:4px">
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn ghost" id="hd-cancel">取消</button>
+        <button class="btn" id="hd-save">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Crypto 公开执行数据成熟度 ============ -->
+<div class="page" id="page-crypto-data">
+  <div id="public-data-status" class="panel"></div>
+  <div class="panel" style="border-color:#d29922">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <b>Crypto 公开执行数据成熟度</b>
+        <div style="color:var(--muted);font-size:12px;margin-top:5px">
+          只读展示 BTC/ETH 采集与90日闸门。数据达标只允许进入5x执行质量评估，不证明策略有效；10x/20x仍锁定，当前无交易权限。
+        </div>
+      </div>
+      <button class="btn ghost" id="crypto-data-refresh">刷新</button>
+    </div>
+  </div>
+  <div class="cards" id="crypto-data-cards"></div>
+  <div id="crypto-data-progress" class="panel"></div>
+  <div id="crypto-data-symbols"></div>
+</div>
+
+<!-- ============ OKX Demo 状态 (C0-B) ============ -->
+<div class="page" id="page-perp">
+  <div style="color:var(--muted);font-size:13px;margin-bottom:10px">
+    OKX Demo 永续只读状态（非真实资金）。保护止损托管在交易所；独立心跳30s刷新。
+  </div>
+  <div class="cards" id="perp-cards"></div>
+  <div id="perp-detail" style="margin-top:16px"></div>
+</div>
+
+<!-- ============ 任务中心 ============ -->
+<div class="page" id="page-tasks">
+  <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+    <div>
+      <b>每日数据准备</b>
+      <div id="tk-startup-status" style="color:var(--muted);font-size:12px;margin-top:4px">检查中...</div>
+    </div>
+    <button class="btn" id="tk-startup-run" onclick="runStartupData()">立即检查并运行</button>
+  </div>
+  <div id="tk-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:20px"></div>
+  <div class="panel">
+    <h3 id="tk-log-title">运行日志</h3>
+    <pre id="tk-log" style="background:#0d1117;padding:12px;border-radius:6px;font-size:12px;line-height:1.5;max-height:260px;overflow-y:auto;white-space:pre-wrap;color:var(--muted)">选择上方任务查看日志</pre>
+  </div>
+  <div class="panel"><h3 id="tk-hist-title">历届结果对比</h3><div id="tk-history"><div class="empty">选择上方任务查看历史</div></div></div>
+  <div class="panel">
+    <h3>A股操作手册（给使用者）</h3>
+    <div class="md" style="color:var(--muted);font-size:13px;line-height:1.9">
+      <p><b>每个交易日</b>：双击根目录 <code>start_quantbox.bat</code>。15:40后首次启动会自动串行生成PIT与事件快照；早上启动并保持网页打开，也会在收盘后补跑。17:00后再手动点「每日选股」。</p>
+      <p><b>当前没有经深数据、成本和holdout验证的冠军策略</b>；聪明钱榜与ML榜均只作研究观察，不把两榜交集当成已验证买入信号。</p>
+      <p><b>买入前</b>：到「AI复核」页对当期选股跑一次复核（配好API后一键，约2分钟），重点看它标注的风险（利好出尽/象征性增持/低基数预增）；最后自己翻一眼该股最新公告确认无雷。</p>
+      <p><b>持仓管理</b>：严格按标签执行——短线关注5-15个交易日、中线跟踪1-3个月，跌破提示的止损线（20日线/60日线）离场，不抗单不补仓。</p>
+      <p><b>每周末</b>：点「选股回测验证」确认策略仍有效（聪明钱配置应持续优于纯技术）。<b>每季度</b>：点「事件权重校准」和「ML模型重训」各跑一次，让权重和模型跟上市场变化。</p>
+      <p>仅供研究参考，不构成投资建议；单笔仓位建议不超过总资金10%。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ AI复核 ============ -->
+<div class="page" id="page-ai">
+  <div class="panel">
+    <h3>API 配置（任意 OpenAI 兼容接口，国内直连推荐 DeepSeek；密钥只存本机 ai_config.json）</h3>
+    <div class="ai-form">
+      <span style="color:var(--muted)">base_url</span><input id="ai-base" placeholder="https://api.deepseek.com">
+      <span style="color:var(--muted)">api_key</span><input id="ai-key" type="password" placeholder="sk-...（已配置时留空表示不修改）">
+      <span style="color:var(--muted)">model</span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="ai-model" list="ai-models-list" placeholder="deepseek-chat" style="flex:1">
+        <datalist id="ai-models-list"></datalist>
+        <button class="btn ghost" id="ai-fetch-models" title="需先保存base_url和api_key">拉取模型列表</button>
+      </div>
+      <span></span><div style="display:flex;gap:10px;align-items:center">
+        <button class="btn" id="ai-save">保存配置</button>
+        <span id="ai-cfg-status" style="color:var(--muted);font-size:12px"></span>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>运行复核（AI 核查公司背景 / 信号质量 / 利好出尽，并复核操作分类）</h3>
+    <div class="toolbar">
+      <select id="ai-date"></select>
+      <button class="btn" id="ai-run">对该期选股运行AI复核</button>
+      <span id="ai-run-status" style="color:var(--muted);font-size:12px"></span>
+    </div>
+    <div style="color:var(--muted);font-size:12px">未配置 API 时会生成提示词文件，可复制到任意聊天 AI（豆包/Kimi/ChatGPT 等）手动获取复核结果。</div>
+  </div>
+  <div class="panel">
+    <h3>复核报告</h3>
+    <div class="toolbar">
+      <select id="ai-history" style="min-width:320px"></select>
+      <button class="btn ghost" id="ai-copy">复制原文</button>
+    </div>
+    <div id="ai-content" class="md"><div class="empty">暂无报告</div></div>
+  </div>
+</div>
+
+<!-- ============ 回测报告 ============ -->
+<div class="page" id="page-backtest">
+  <div class="toolbar"><select id="bt-select" style="min-width:420px"></select></div>
+  <div class="cards" id="bt-cards"></div>
+  <div class="panel">
+    <h3>权益曲线</h3>
+    <div id="bt-equity" class="chart" style="height:320px"></div>
+  </div>
+  <div class="panel">
+    <h3>交易明细（卖出配对）</h3>
+    <div id="bt-trades"></div>
+  </div>
+</div>
+
+<!-- ============ 榜单追踪 ============ -->
+<div class="page" id="page-track">
+  <div class="panel">
+    <h3>各榜滚动超额统计 (T+5/T+20 等权减沪深300)</h3>
+    <div id="tr-rolling"></div>
+  </div>
+  <div class="panel">
+    <h3>每期超额收益 (点击展开逐股明细)</h3>
+    <div id="tr-periods"></div>
+  </div>
+  <div style="color:var(--muted);font-size:12px;margin:-6px 0 16px 4px">
+    期数少(&lt;5)时结论仅供参考; T+20 未到期字段为 null; 数据来自 reports/track_record.json (任务中心可重跑)
+  </div>
+  <div class="panel">
+    <h3 id="tr-ic-title">ML 模型 IC 衰减曲线 <span id="tr-ic-warn" style="color:#f85149;font-size:12px;display:none">⚠ 连续4期 IC&lt;0，建议重训</span></h3>
+    <div id="tr-ic" class="chart" style="height:280px"></div>
+    <div style="color:var(--muted);font-size:12px;margin-top:6px">RankIC = 预测排名与5日后实际收益排名的相关性; &gt;0 说明模型有预测力; 数据来自 reports/ml_ic_history.csv (screen 落盘预测 + track-record 回填)</div>
+  </div>
+</div>
+<!--/qb:full-only-->
+
+</main>
+
+<!--qb:full-only-->
+<!-- ============ D3: 个股详情抽屉 ============ -->
+<div id="stock-drawer" style="display:none;position:fixed;top:0;right:0;width:560px;height:100%;background:#0d1117;border-left:1px solid #30363d;z-index:900;box-shadow:-4px 0 16px rgba(0,0,0,.4);overflow-y:auto">
+  <div style="position:sticky;top:0;background:#0d1117;z-index:1;padding:12px 16px;border-bottom:1px solid #30363d;display:flex;justify-content:space-between;align-items:center">
+    <h3 id="sd-title" style="margin:0">个股详情</h3>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn ghost" style="padding:4px 10px;font-size:12px" id="sd-goto-chart">查看完整K线 →</button>
+      <button class="btn ghost" style="padding:4px 10px;font-size:16px" onclick="closeStockDrawer()">×</button>
+    </div>
+  </div>
+  <div style="padding:16px">
+    <div class="panel" style="margin-bottom:14px"><h4>K线(近120日)</h4><div id="sd-kline" class="chart" style="height:280px"></div></div>
+    <div class="panel" style="margin-bottom:14px"><h4>事件时间线</h4><div id="sd-events"></div></div>
+    <div class="panel" style="margin-bottom:14px"><h4>历史入选记录</h4><div id="sd-history"></div></div>
+    <div class="panel"><h4>近7日新闻</h4><div id="sd-news"></div></div>
+  </div>
+</div>
+<!--/qb:full-only-->
+<!-- D4: 前端模块化 — JS 拆分到 static/js/, 全局变量模式(非 ES module)
+     加载顺序: api.js(基础设施) → 各页面模块 → main.js(引导启动) -->
+<div id="qb-wp-credit" class="qb-credit">壁纸：t.alcy.cc 随机二次元图 · 版权归原画师</div>
+<script defer src="/static/js/api.js?v=9"></script>
+<script defer src="/static/js/qb_ui.js?v=6"></script>
+<!--qb:full-only-->
+<script defer src="/static/js/cockpit.js?v=10"></script>
+<script defer src="/static/js/overview.js?v=4"></script>
+<script defer src="/static/js/chart.js?v=4"></script>
+<script defer src="/static/js/drawer.js?v=4"></script>
+<script defer src="/static/js/orders.js?v=4"></script>
+<script defer src="/static/js/screen.js?v=4"></script>
+<script defer src="/static/js/holdings.js?v=5"></script>
+<script defer src="/static/js/tasks.js?v=5"></script>
+<script defer src="/static/js/crypto_data.js?v=2"></script>
+<script defer src="/static/js/crypto_radar.js?v=7"></script>
+<script defer src="/static/js/crypto_market_structure.js?v=1"></script>
+<script defer src="/static/js/perp.js?v=5"></script>
+<script defer src="/static/js/ai.js?v=4"></script>
+<script defer src="/static/js/backtest.js?v=4"></script>
+<script defer src="/static/js/track.js?v=4"></script>
+<!--/qb:full-only-->
+<script defer src="/static/js/paper.js?v=7"></script>
+<script defer src="/static/js/main.js?v=7"></script>
+</body>
+</html>

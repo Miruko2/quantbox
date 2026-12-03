@@ -1,0 +1,34 @@
+{
+  "hypothesis_id": "crypto_radar_startup_v1",
+  "schema_version": 1,
+  "status": "frozen",
+  "market": "crypto",
+  "title": "冻结 v1 启动雷达 starting 信号的 T+24h 相对 BTC 延续性",
+  "registered_at": "2026-07-16",
+  "forward_start": "2026-07-16",
+  "population": "starting_episode_starts（12h cooldown 去重后的 episode 起点）",
+  "endpoint": "relative_btc_return，护栏为冻结成本后净收益",
+  "horizon": "T+24h",
+  "decision_protocol": "crypto_radar_forward_analysis_v1",
+  "adjudicator": "quantbox.market.crypto_radar_forward_analysis",
+  "readiness": {
+    "min_calendar_days": 30,
+    "min_starting_episode_starts": 30,
+    "min_mature_primary_outcomes": 30,
+    "min_primary_signal_clusters": 20
+  },
+  "data_inputs": [
+    "reports/automation/crypto_radar_forward (immutable events + outcomes)",
+    "reports/automation/crypto_radar (hourly radar artifacts)"
+  ],
+  "known_limitations": [
+    "历史回放缺 funding/OI/spread，不可替代实时前向样本",
+    "固定 20 币列表不反映历史流动性排名变化"
+  ],
+  "semantics": {
+    "observation_only": true,
+    "automatic_parameter_search": false,
+    "champion_promotion": false,
+    "order_entry": false
+  }
+}

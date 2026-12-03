@@ -1,0 +1,145 @@
+{
+  "protocol_id": "ashare_event_known_at_semantics_v1",
+  "protocol_version": 2,
+  "nature": "disclosure_only_no_computation_change",
+  "created_at": "2026-07-27",
+  "created_by": "user_decision_option_b_2026_07_27",
+  "status": "frozen",
+  "status_note": "独立协议。刻意不修改 ashare_strict_pit_decision_v1 / crypto_radar_forward_analysis_v1 的任何字段——改动它们的 SHA 会让已绑定的证据制品全部 binding mismatch（同 v77 建 strategy_retirement_v1 时的理由）。",
+  "why": "事件历史表 hist_events.parquet 里 88.4% 的行 lineage=legacy_date_proxy，known_at == effective_at == date，等价于假设『T 日收盘后该事件即已知』。用户于 2026-07-27 在两个选项中明确选择 (b)：不修改 known_at 计算口径，而是把回测与生产之间的信息差显式写下来。本协议就是那份披露。它不改变任何计算，只是让任何引用事件分的结果都必须同时携带这些已知差异。",
+  "decision_record": {
+    "date": "2026-07-27",
+    "options_presented": [
+      "(a) 把盘后披露类事件的 known_at 顺延到 T+1，与生产 observer 触发时点对齐。更保守，但会改变既有回测数字，且会让回测比实际可做到的更悲观（生产完全可以把触发时点挪到盘后披露之后）。",
+      "(b) 保留现状口径，在协议里显式写明回测比生产多拿到的那段信息。"
+    ],
+    "chosen": "b",
+    "chosen_by": "user",
+    "implication": "回测数字不变；但任何引用事件分的结果都必须带上 disclosure_id，且在正式判定前必须先关闭 open_questions 里的未核实项。"
+  },
+  "measured_facts": {
+    "measured_at": "2026-07-27",
+    "source_file": "data/events/hist_events.parquet",
+    "rows": 81444,
+    "distinct_dates": 986,
+    "date_range": [
+      "2023-07-11",
+      "2026-08-28"
+    ],
+    "lineage_counts": {
+      "legacy_date_proxy": 71974,
+      "source_event_date": 5353,
+      "unverified_release_backfill": 4004,
+      "daily_snapshot": 113
+    },
+    "future_dated_rows": 71,
+    "future_dated_keys": [
+      "release_big",
+      "release_mid",
+      "release_small"
+    ],
+    "future_dated_known_at_in_future": 0,
+    "future_dated_interpretation": "已公告、生效日在未来的解禁。known_at 无一在未来，语义正确，不是数据污染。",
+    "event_depth_differs_by_source": {
+      "lhb": "2023-07",
+      "block": "2023-07",
+      "holder": "2023-07",
+      "forecast": "2023-07",
+      "buyback": "2023-07",
+      "release": "2023-07",
+      "research": "2025-07",
+      "note": "research_hot / research_mid 只有约 1 年历史，因此 2 年以上的回测窗口早段没有 research 类事件。loader 已通过 incomplete_sources 披露，读结果时必须记住。"
+    }
+  },
+  "already_correct_do_not_re_flag": {
+    "note": "以下机制 event_history.py 已经做对了，后续接手者不要把它们当缺陷重复提出。",
+    "items": [
+      "known_at 为空的行直接丢弃：safe = known_at.notna() & (known_at <= anchor)",
+      "unverified_release_backfill 的血缘 rank=0，去重时永远输给有 known_at 的版本",
+      "release 源必须由 daily_snapshot 证明首次可知：coverage_start = min_known_ts",
+      "逐源完整性以 incomplete_sources 报出，不足即在审计里点名",
+      "screen_backtest._known_at_mask 只接受 known_at <= t 的事件；无 known_at 的解禁一律不可用"
+    ]
+  },
+  "disclosed_differentials": [
+    {
+      "id": "post_close_disclosure_vs_production_trigger",
+      "severity": "backtest_vs_production_scope_difference_not_lookahead",
+      "backtest_assumption": "T 日收盘后事件即已知（known_at == date），信号在 T 收盘打分、T+1 开盘入场。",
+      "production_reality": "生产 observer 由 systemd 在 Mon..Fri 15:40 / 16:10 / 16:40 / 17:10 Asia/Shanghai 触发（deploy/linux/quantbox-ashare-trigger.timer，由 tests/test_deploy_linux_units.py 断言）。",
+      "consequence": "凡实际发布时刻晚于当日最后一次触发（17:10）的盘后披露事件，回测能用到、当日生产拿不到。入场发生在 T+1 开盘，所以这不是前视（入场前信息确已公开），但回测的事件覆盖优于当前生产配置。",
+      "not_a_bug_because": "信息在入场前已公开；且这是生产触发时点的配置选择，可通过把触发挪到盘后披露之后来消除。",
+      "how_to_eliminate_if_desired": "把 ashare-trigger 的最后一次触发挪到确认的盘后披露时刻之后（属 root policy 变更，需要用户重新跑 initializer），而不是去改回测的 known_at。"
+    },
+    {
+      "id": "event_decay_backtest_default_off_production_on",
+      "severity": "known_scope_difference_already_in_backlog",
+      "backtest": "screen_backtest._event_scores_at 的 event_decay 默认 False：同一回看窗内事件权重不随距信号日的天数衰减。",
+      "production": "quantbox/data/events.py 的 EventSnapshot.features_for 调用 _decay_factor，按 EVENT_HALF_LIFE 衰减。",
+      "consequence": "生产当日榜单与回测（含已被 holdout 确认过的冠军口径）用的不是同一个事件分公式。",
+      "prior_record": "AI_SELF_IMPROVE_LOG.md 第 391 行已记录此项为待核查，本协议只是把它归入同一类披露，未做修改。",
+      "note": "screen_backtest 的 decay 相对信号日 t 衰减（正确）；生产的 _decay_factor 用 datetime.now()。",
+      "superseded_note_v2": "原 note 说'生产的 _decay_factor 用 datetime.now()'——v2 起不再成立: 生产改用快照 collected_at 作参照（见 resolved_differentials）。但**本条差异本身仍然存在**: 回测 event_decay 默认 False, 生产仍按 EVENT_HALF_LIFE 衰减, 两者用的不是同一个事件分公式。原 note 原样保留以存痕。"
+    }
+  ],
+  "open_questions_must_close_before_formal_use": [
+    {
+      "id": "per_source_publication_time_unverified",
+      "question": "每个盘后披露源（lhb / block / holder / forecast / buyback / research）在 T 日的实际发布时刻是几点？",
+      "status": "unverified",
+      "why_it_matters": "只有知道确切时刻，才能判断 known_at == date 对该源是否成立、以及生产触发时点要挪到几点。",
+      "explicitly_not_asserted": "本协议刻意不写任何具体发布时刻——仓库内没有任何一处记录过它们，凭印象写进冻结协议就是把猜测固化成事实。",
+      "how_to_close": "对每个源取一份带服务器接收时间戳的抓取记录（retrieved_at），与该源 date 字段比对，逐源冻结真实发布窗口。retrieved_at 目前 75978 行为空，正是缺这一步。"
+    }
+  ],
+  "semantics": {
+    "changes_known_at_computation": false,
+    "changes_event_weights": false,
+    "changes_any_historical_number": false,
+    "eligible_for_parameter_selection": false,
+    "eligible_for_validation": false,
+    "eligible_for_holdout": false,
+    "eligible_for_promotion": false,
+    "note": "本协议是披露，不是许可。携带它不会让任何结果获得晋级资格；它只保证结果不会在缺少这些已知差异的情况下被解释。"
+  },
+  "binding_requirement": {
+    "rule": "任何引用事件分的回测结果，其审计中必须出现 event_known_at_disclosure 段，且 disclosure_protocol_id 等于本协议 protocol_id。",
+    "implemented_in": "quantbox/research/screen_backtest.py -> prepare() 审计字段 event_known_at_disclosure",
+    "read_only_command": "python -m quantbox.cli event-semantics"
+  },
+  "prohibitions": [
+    "不得以本协议为由修改 ashare_strict_pit_decision_v1 的任何字段",
+    "不得把 open_questions 里的未核实项当成已核实",
+    "不得因为差异已被披露就把结果当作可晋级",
+    "不得在未取得用户授权的情况下改动生产 observer 的触发时点"
+  ],
+  "resolved_differentials": [
+    {
+      "id": "production_decay_uses_wall_clock",
+      "severity": "reproducibility_caveat",
+      "detail": "quantbox/data/events.py 的 _decay_factor 用 datetime.now() 计算距今天数，而不是相对被评估的信号日。",
+      "consequence": "生产当日计算时 datetime.now() 约等于信号日，取值正确；但事后用同一份事件快照重算历史某日的特征，会得到与当时不同的权重。已落盘的不可变观察报告不受影响（数字已固化），受影响的是『重新推演当时特征』这件事。",
+      "note": "只作披露，本协议不修改该函数。",
+      "resolved_in_version": 2,
+      "resolved_at": "2026-07-27",
+      "fix": "`_decay_factor(key, event_date, as_of=None)` 新增显式参照时点; `EventSnapshot.features_for(..., as_of=None)` 默认用快照自身的 `collected_at`。快照因此自洽: 同一份快照永远得到同一组分数。",
+      "why_production_numbers_did_not_change": "生产路径上 screener 先建快照、随即调 features_for, `collected_at` 与 `now()` 同日, `days_ago` 相同, 故实时数值不变。改动只作用于原缺陷所在处——事后重算存档快照。",
+      "measured_effect_of_the_old_behaviour": "实测: 一份采集于 40 天前、事件距采集 3 天的快照, 旧语义重算得 2.268829, 新语义得 4.201303（与当时实时值相同）——旧行为凭空多衰减掉约 46% 的事件权重。",
+      "still_true_after_the_fix": "已落盘的不可变观察报告不受影响（数字早已固化）; 本次修复不改变任何历史制品。"
+    }
+  ],
+  "amendments": [
+    {
+      "version": 2,
+      "at": "2026-07-27",
+      "what": "把 production_decay_uses_wall_clock 从 disclosed_differentials 移入 resolved_differentials, 并记录修复内容与实测影响。",
+      "why_legitimate": "已核实（非假设）: 该协议 SHA 在 reports/ 与 data/ 下的落盘制品中出现 0 次, 无证据包绑定它。协议原文只说'本协议不修改该函数', 未禁止在别处修复该函数。若不修订, 冻结文档会静默断言一个已不成立的事实——正是本项目最怕的形态。",
+      "discipline_preserved": [
+        "差异是**移动**而非删除, 连同修复内容与实测效果一起留在 resolved_differentials",
+        "event_decay_backtest_default_off_production_on 的原 note 原样保留, 只追加 superseded_note_v2",
+        "未改动 post_close_disclosure_vs_production_trigger、open_questions、prohibitions、semantics",
+        "未改动任何 measured_facts"
+      ]
+    }
+  ]
+}

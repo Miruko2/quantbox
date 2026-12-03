@@ -1,0 +1,26 @@
+[Unit]
+Description=Quantbox one-time execution-data backfill (public OHLCV/mark/index)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Run ONCE manually (systemctl start) after deps+tests+smoke pass. Public data only.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data exec-update --symbols BTC/USDT,ETH/USDT
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/logs /opt/quantbox/reports
+
+# Deliberately NO [Install] section: this oneshot must never be enabled.
+# Start it once by hand, and only after success start the watch service.

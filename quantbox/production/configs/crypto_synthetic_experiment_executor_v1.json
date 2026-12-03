@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "executor_version": "crypto_synthetic_experiment_executor_v1",
+  "locked_at": "2026-07-16T23:57:05Z",
+  "source_lab_version": "crypto_controlled_experiment_lab_v1",
+  "source_lab_protocol_sha256": "a23441aee14dbd3d538fa0174aeffcd1faddf787caac2bc449d4a9c3af00b2de",
+  "allowed_modes": [
+    "schema_validation",
+    "synthetic_fixture",
+    "dry_run"
+  ],
+  "fixture_contract": {
+    "kind": "crypto_synthetic_fixture_v1",
+    "source": "in_memory_json_object_only",
+    "row_fields": [
+      "cluster_id",
+      "baseline_value",
+      "candidate_value"
+    ],
+    "synthetic_only": true,
+    "real_market_data": false,
+    "path_input_allowed": false
+  },
+  "resource_budget": {
+    "max_fixture_rows": 256,
+    "max_payload_bytes": 32768,
+    "max_operations": 1024,
+    "max_wall_time_ms": 500
+  },
+  "artifact_contract": {
+    "root_name": "crypto_synthetic_experiment_executor",
+    "execution_kind": "crypto_synthetic_experiment_execution_v1",
+    "append_only": true,
+    "idempotent_exact_replay": true,
+    "tamper_evident_sha256": true
+  },
+  "semantics": {
+    "real_market_data_consumption": false,
+    "automatic_parameter_search": false,
+    "automatic_candidate_generation": false,
+    "automatic_queue": false,
+    "champion_promotion": false,
+    "holdout_consumption": false,
+    "okx_demo_enablement": false,
+    "account_access": false,
+    "order_entry": false
+  }
+}

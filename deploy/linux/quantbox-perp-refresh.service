@@ -1,0 +1,50 @@
+[Unit]
+Description=Quantbox daily OKX funding/basis/ohlcv incremental refresh (existing corpus only)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# Why this unit exists: market-brief (00:50) reads OKX funding/basis under
+# data/crypto_perp/okx/<SYM>/. OI / rubik / liquidation each collect their
+# own sliding-window streams; nothing else ran `perp-data update`. A daily
+# brief generated from a July snapshot is an honest stale page, not "current
+# cross-coin basis percentiles".
+#
+# This is NOT sliding-window salvage. Funding/basis can be backfilled from
+# REST/CDN later; a missed night is recoverable. The unit exists so the
+# brief's core input does not rust.
+#
+# --existing-only is mandatory: `update` without a seeded ohlcv parquet
+# would start a 2021-01-01 backfill and grow a short-history server corpus
+# that looks fresh but cannot compute the 3.5y percentiles the brief is
+# for. Seed the 35 folders first (rsync the research corpus); until then
+# this unit stays red, which is the intended signal.
+#
+# --max-pages 20 bounds a catch-up. Page sizes differ per dataset and the
+# binding one is NOT ohlcv: ccxt/OKX caps candles at 300/page but mark and
+# index candles at 100/page, and `ready` needs coverage.end_ok on all three.
+# So one run advances at most 20*100 = 2000 1h bars ≈ 83 days (~2.7 months),
+# not the 8 months a 300/page reading suggests. Funding is 20*100 settlements
+# ≈ 666 days/run and never binds. A ~37-day gap is 10 mark/index pages.
+# A longer outage converges over consecutive nights (Persistent=true) and
+# stays red until it does, which is the intended signal.
+# The ccy list is the same 35 as oi-collect, written here so a pool change is
+# a reviewed unit/bundle change.
+#
+# Exit 2 = at least one symbol failed or was missing; stay red
+# (no SuccessExitStatus).
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data update --symbols AAVE/USDT,ADA/USDT,ARB/USDT,ATOM/USDT,AVAX/USDT,BCH/USDT,BNB/USDT,BTC/USDT,CRV/USDT,DOGE/USDT,DOT/USDT,DYDX/USDT,ETC/USDT,ETH/USDT,FIL/USDT,GALA/USDT,HMSTR/USDT,HYPE/USDT,KAITO/USDT,LINK/USDT,LTC/USDT,MASK/USDT,NEAR/USDT,PARTI/USDT,PEOPLE/USDT,PEPE/USDT,SHIB/USDT,SOL/USDT,SUI/USDT,TRX/USDT,UNI/USDT,VIRTUAL/USDT,WLD/USDT,XLM/USDT,XRP/USDT --timeframe 1h --since 2021-01-01 --max-pages 20 --existing-only
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-perp-refresh.timer only.

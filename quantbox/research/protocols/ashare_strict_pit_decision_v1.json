@@ -1,0 +1,159 @@
+{
+  "protocol_id": "ashare_strict_pit_decision_v1",
+  "protocol_version": 1,
+  "nature": "pre_registered_strict_replay_decision_protocol",
+  "created_at": "2026-07-22",
+  "created_by": "A0 pre-registration (before viewing any minimum-window result)",
+  "status": "frozen",
+  "status_note": "协议提交后不得根据结果修改任何参数、门槛、窗口或主配置。",
+
+  "description": "A股严格PIT回放研究判定协议。使用不可变PIT/事件快照和截断到as_of的价格数据，在固定参数下评估smart_regime选股配置的因子预测力。本协议是独立严格研究代理，不等价于生产observer的Top20/slippage=5bps口径。",
+
+  "windows": {
+    "minimum_window": {
+      "window_id": "A2",
+      "start_date": "2026-07-13",
+      "as_of": "2026-07-28",
+      "note": "首个最低严格窗口。5个独立信号日(0713/0716/0717/0720/0721)的T+5在0728收盘后全部成熟。",
+      "verdict_type": "minimum_window_diagnostic",
+      "eligible_for_formal_judgment": false
+    },
+    "expanding_window": {
+      "window_id": "A3",
+      "start_date": "2026-07-13",
+      "as_of_rule": "only_forward_expansion",
+      "note": "start固定为2026-07-13，as_of只允许随时间前移。绝不使用滚动1个月窗口（否则60/120日和完整月份会不断掉出）。",
+      "verdict_type": "expanding_window_research",
+      "eligible_for_formal_judgment": false
+    }
+  },
+
+  "fixed_parameters": {
+    "rebalance_days": 5,
+    "top_n": 10,
+    "cash": 1000000,
+    "primary_config": "smart_regime",
+    "primary_metric": "event_rank_ic",
+    "fees": "ASHARE_FEES (slippage=10bps, commission=2.5bps, stamp_tax=5bps sell-only)",
+    "fees_note": "沿用研究默认ASHARE_FEES，不等价于生产observer的Top20/slippage=5bps。两套口径不得混称'生产一致'。",
+    "with_events": true,
+    "pit_aware": true,
+    "strict_pit_replay": true,
+    "min_technical_history_bars": 120,
+    "max_stale_days": 15,
+    "parameter_tunable": false
+  },
+
+  "secondary_analyses": {
+    "note": "其他配置(combined/tech/event/smart)、分层、退出消融只作secondary，不得看完结果后择优。",
+    "allowed_secondary": ["combined", "tech", "event", "smart", "layer_analysis", "exit_ablation"],
+    "selection_rule": "禁止根据secondary结果切换主配置或修改主指标"
+  },
+
+  "data_quality_gates": {
+    "pit_events_closed_audited": {
+      "description": "每个信号日必须有同日PIT+事件sidecar均为closed/audited",
+      "blocker_on_failure": "snapshot_not_closed_or_audited"
+    },
+    "price_missing_zero": {
+      "description": "信号日价格真实缺失(missing_price_file + invalid_price_history)必须为0",
+      "blocker_on_failure": "pit_symbols_missing_price_history"
+    },
+    "scored_symbols_minimum": {
+      "description": "每个信号日可评分股票>=30 (Top10 x 3倍候选宽度)",
+      "minimum": 30,
+      "blocker_on_failure": "fewer_than_30_scored_symbols_on_signal_date",
+      "parameter_tunable": false,
+      "purpose": "data_quality_fail_closed_not_alpha_parameter"
+    },
+    "forward_returns_minimum": {
+      "description": "每个信号日具有完整T+5前向收益的股票>=30",
+      "minimum": 30,
+      "blocker_on_failure": "fewer_than_30_forward_returns_on_signal_date",
+      "parameter_tunable": false,
+      "purpose": "data_quality_fail_closed_not_alpha_parameter"
+    },
+    "portfolio_legs_complete": {
+      "description": "每条Top10组合腿都有明确成交/结算结果，不得被静默丢弃",
+      "blocker_on_failure": "portfolio_leg_silently_dropped"
+    },
+    "independent_signal_dates_minimum": {
+      "description": "至少5个完整T+5独立信号日",
+      "minimum": 5,
+      "blocker_on_failure": "fewer_than_5_independent_snapshot_dates"
+    }
+  },
+
+  "verdict_rules": {
+    "minimum_window_5_to_19_days": {
+      "verdict_type": "minimum_window_diagnostic",
+      "eligible_for_parameter_selection": false,
+      "eligible_for_validation": false,
+      "eligible_for_holdout": false,
+      "eligible_for_promotion": false,
+      "note": "5-19日只允许minimum_window_diagnostic。正数不晋级，负数也不改权重找原因。"
+    },
+    "direction_check_20_days": {
+      "verdict_type": "direction_check",
+      "allowed_conclusions": [
+        "descriptive_positive_direction",
+        "descriptive_negative_direction",
+        "inconclusive_direction"
+      ],
+      "eligible_for_parameter_selection": false,
+      "eligible_for_validation": false,
+      "eligible_for_holdout": false,
+      "eligible_for_promotion": false,
+      "note": "20个完整独立T+5日只看Rank IC符号、分层方向、相对基准、成交覆盖、集中度。"
+    },
+    "formal_gate_two_complete_months": {
+      "verdict_type": "formal_research_judgment",
+      "complete_month_definition": "该月所有交易日均有accepted PIT/events且最后一日也已成熟T+5",
+      "first_eligible_month_pair": "2026-08 + 2026-09 (7月从13日才开始，不构成完整月)",
+      "earliest_possible": "2026-10月初 (9月末信号在10月初成熟T+5)",
+      "gates": [
+        "primary_metric_positive (event Rank IC > 0)",
+        "excess_after_2x_cost_positive",
+        "beta_adjusted_alpha_positive",
+        "at_least_two_positive_excess_months",
+        "single_month_contribution_below_80pct",
+        "single_stock_contribution_below_50pct"
+      ],
+      "outcomes": {
+        "all_pass": "needs_validation",
+        "any_fail_with_sufficient_data": "reject_frozen_v1",
+        "insufficient_data": "blocked_continue_collecting"
+      },
+      "note": "不得看到数字后在人为拒绝/继续之间选择，也不能同批调权重再测。"
+    }
+  },
+
+  "evidence_requirements": {
+    "immutable_evidence_directory": true,
+    "binding": [
+      "protocol_id + protocol_sha256",
+      "config (smart_regime) + config_hash",
+      "code_commit (git rev-parse HEAD)",
+      "all_fixed_parameters",
+      "exact_signal_dates",
+      "per_date_pit_events_sha256",
+      "per_date_price_logical_sha256 (truncated to <=as_of)",
+      "full_audit_json",
+      "per_date_forward_coverage",
+      "metrics_and_self_referential_logical_sha256"
+    ],
+    "price_hash_note": "同时保存原始文件physical SHA与规范化且截断到<=as_of的输入投影logical SHA。run/evidence绑定logical SHA，因未来bar追加造成的physical SHA变化不能改变既有逻辑结果。",
+    "idempotent": "相同run id内容不同、缺文件、hash不符、未来schema/protocol一律fail-closed。相同输入幂等返回，不覆盖已有证据。"
+  },
+
+  "prohibitions": [
+    "不得根据结果修改协议任何字段",
+    "不得自动调参、自动训练、自动消费validation/holdout",
+    "不得自动晋级、启动Demo或下单",
+    "不得用滚动窗口替代固定start+扩展as_of",
+    "不得把旧命令(--months 1)输出当正式证据",
+    "不得为赶日期省略protocol/hash",
+    "不得改30只、TopN、成本、权重、事件窗或快照日期",
+    "不得看完secondary后切换主配置"
+  ]
+}

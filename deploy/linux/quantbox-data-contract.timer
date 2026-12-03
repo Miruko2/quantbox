@@ -1,0 +1,15 @@
+[Unit]
+Description=Quantbox weekly public-data contract audit schedule (Asia/Shanghai)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# Outside A-share trading and daily collection windows. Persistent=true makes a
+# missed weekly audit run after the server returns instead of waiting a week.
+OnCalendar=Sun *-*-* 03:20:00 Asia/Shanghai
+RandomizedDelaySec=20min
+AccuracySec=5min
+Persistent=true
+Unit=quantbox-data-contract.service
+
+[Install]
+WantedBy=timers.target

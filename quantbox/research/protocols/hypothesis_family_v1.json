@@ -1,0 +1,26 @@
+{
+  "family_id": "quantbox_forward_family_v1",
+  "schema_version": 1,
+  "status": "frozen",
+  "created_at": "2026-07-26",
+  "why": "并行验证多个假设是唯一不违反纪律的加速方式，但代价必须付：族层面多重比较控制。成员数进入 Holm 校正，再加一个假设会自动收紧所有成员的门槛。",
+  "family_alpha": 0.05,
+  "multiple_testing_correction": "holm_bonferroni",
+  "members": [
+    "ashare_smart_regime_v1",
+    "crypto_radar_startup_v1"
+  ],
+  "rules": [
+    "加入成员是预注册行为：必须先提交 frozen 描述符，且 registered_at 不晚于 forward_start",
+    "缺 p 值的成员按 1.0 计入族规模，禁止只把显著的成员拿来校正",
+    "族校正只影响'能否宣称显著'，不改变各自协议里已冻结的门槛与判定码",
+    "校正后通过也只是 needs_validation：不构成晋级，更不构成交易许可",
+    "不得在看到结果后移除成员来放宽校正；成员列表只增不减，删除需在文档中留痕并说明理由"
+  ],
+  "semantics": {
+    "observation_only": true,
+    "automatic_parameter_search": false,
+    "champion_promotion": false,
+    "order_entry": false
+  }
+}

@@ -1,0 +1,56 @@
+[Unit]
+Description=Quantbox A-share corpus maintenance (reconcile ledger, then gap-check)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Why one sequential unit instead of two timers: reconcile writes the append-only corpus
+# ledger, gap-check reads it and judges whether a frozen month denominator has diverged.
+# Two independent timers would race at the same instant; even though the ledger has a
+# cross-process lock, a gap report could be sealed while reconciliation is half done.
+# Sequencing makes every gap report correspond to one well-defined post-reconcile state.
+#
+# One command, not a shell wrapper: the sequencing, the 2026-08-01 formal-start gate and
+# the "produce the gap report even if reconcile fails" rule all live in
+# quantbox/production/corpus_maintenance.py, where pytest can actually execute them with
+# an injected clock. A shell wrapper would need /opt/quantbox absolute paths and could
+# therefore only be inspected, not run - and the gate would exist in two places.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli corpus-ledger maintenance
+# Deliberately NO SuccessExitStatus=2 here (unlike quantbox-strict-replay.service).
+# From 2026-08-01 an exit 2 means a real overdue accepted-day gap, a calendar conflict,
+# or a missing/invalid authoritative ledger - i.e. exactly the condition this chain
+# exists to surface. Masking it would make `systemctl status` look healthy while the
+# formal_gate_two_complete_months denominator is quietly losing days. Before
+# 2026-08-01 both steps are safe no-ops and exit 0, so this does not page anyone early.
+
+# This unit never runs `corpus-ledger init`, `freeze-month` or `amend-month`: those are
+# governance actions (they choose the authoritative role and freeze/revise the month
+# denominator) and must stay manual. It also never passes --allow-replay-ledger, which
+# would let a local replay ledger impersonate the authoritative track.
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# reconcile appends to data/ledger; gap-check writes its report under reports/automation.
+# data/pit and data/events are read-only inputs here, but they live under the same
+# ReadWritePaths root as the ledger, so the honest statement is: this unit may write
+# data/ and reports/, and the read-only guarantee for PIT/events is enforced in code
+# (tests assert the monitor does not touch its inputs byte-wise).
+#
+# Networking, stated honestly: the authoritative calendar and the ledger verdicts are read
+# from local immutable snapshots and never need the network. gap-check's default index
+# cross-check MAY reach the network; when upstream is unavailable it is recorded as
+# cross_check_unavailable (degraded) - never as a calendar conflict - and it does not
+# affect the exit code. So this chain is "offline verdicts + optional networked
+# corroboration", not fully offline.
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/reports
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-corpus-maintenance.timer only.

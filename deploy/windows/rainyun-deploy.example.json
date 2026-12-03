@@ -1,0 +1,5 @@
+{
+  "host": "your-server-ip-or-ssh-alias",
+  "user": "quantops",
+  "identityFile": "C:\\Users\\YOUR_NAME\\.ssh\\quantbox_rainyun"
+}

@@ -1,0 +1,32 @@
+[Unit]
+Description=Quantbox daily OKX rubik long-short + taker-volume collection (sliding retention)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# Retention measured 2026-08-19: identical to rubik OI (1D~180d / 1H~30d /
+# 5m~2d, 720-row response cap, no archive) - a missed run is permanent loss,
+# hence Persistent=true on the timer. Exit 2 = at least one item failed and
+# must stay red (no SuccessExitStatus).
+#
+# Separate unit from oi-collect on purpose: systemd oneshot runs ExecStart
+# lines sequentially and stops at the first failure, so bundling stats into
+# the OI unit would let an OI hiccup silently cost a day of stats.
+# Same hardcoded 35-ccy list as oi-collect (same review rationale).
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data rubik-stats-update --ccys AAVE,ADA,ARB,ATOM,AVAX,BCH,BNB,BTC,CRV,DOGE,DOT,DYDX,ETC,ETH,FIL,GALA,HMSTR,HYPE,KAITO,LINK,LTC,MASK,NEAR,PARTI,PEOPLE,PEPE,SHIB,SOL,SUI,TRX,UNI,VIRTUAL,WLD,XLM,XRP --kinds long_short,taker_volume --periods 1D,1H --sleep 0.25
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Writes data/crypto_perp/okx/rubik_{long_short,taker_volume}/<CCY>/ through
+# the release's data symlink.
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-rubik-stats-collect.timer only.

@@ -1,0 +1,12 @@
+[Unit]
+Description=Quantbox OKX execution microstructure watchdog (every 5 minutes UTC)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# Collector heartbeat is stale after 3 minutes; audit at the next 5-minute mark.
+OnCalendar=*-*-* *:00,05,10,15,20,25,30,35,40,45,50,55:00 UTC
+Persistent=true
+Unit=quantbox-okx-micro-audit.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,27 @@
+{
+  "hypothesis_id": "ashare_smart_regime_v1",
+  "schema_version": 1,
+  "status": "frozen",
+  "market": "ashare",
+  "title": "冻结 smart_regime 选股配置的 T+5 横截面预测力",
+  "registered_at": "2026-07-22",
+  "forward_start": "2026-07-22",
+  "window_start": "2026-07-13",
+  "pre_registration_disclosure": "协议于 2026-07-22 冻结，而 A2 最低窗口的数据窗从 2026-07-13 开始。0713–0721 的行情在冻结时已经存在（虽未以指标形式查看），因此这段不是纯前向样本；正式判定按协议只从 2026-08 + 2026-09 两个完整月起算，A2 结果固定为 minimum_window_diagnostic。",
+  "population": "每个 accepted PIT 快照日的可评分股票横截面（>=30 只）",
+  "endpoint": "event Rank IC + Top10 组合 2x 成本后相对沪深300超额",
+  "horizon": "T+5 交易日",
+  "decision_protocol": "ashare_strict_pit_decision_v1",
+  "adjudicator": "quantbox.research.strict_adjudicator",
+  "data_inputs": [
+    "reports/automation/observations (accepted PIT + events sidecar)",
+    "data/pit/spot_*.parquet",
+    "data/ashare/*_1d.parquet truncated to <=as_of"
+  ],
+  "semantics": {
+    "observation_only": true,
+    "automatic_parameter_search": false,
+    "champion_promotion": false,
+    "order_entry": false
+  }
+}

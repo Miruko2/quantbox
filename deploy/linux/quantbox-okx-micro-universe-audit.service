@@ -1,0 +1,24 @@
+[Unit]
+Description=Quantbox read-only OKX research-universe microstructure watchdog
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Offline audit of the universe stream only. Stale heartbeat, open blind window,
+# incomplete subscription, or any silent symbol/channel is a non-zero failure.
+# It does not read, and cannot fail, the BTC/ETH execution-evidence audit.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data okx-micro-audit --stream microstructure_ws_universe
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-okx-micro-universe-audit.timer only.

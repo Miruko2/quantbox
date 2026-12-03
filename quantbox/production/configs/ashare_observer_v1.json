@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "config_version": "ashare_observer_v1",
+  "effective_date": "2026-07-14",
+  "author": "quant-team",
+  "description": "固定配置A股每日观察 v1；产出观察报告，不构成推荐或交易信号。改动阈值/口径必须新建 v2，旧版与旧报告继续独立存在。",
+  "screen": {
+    "top_n": 20,
+    "candidate_pool": 300,
+    "with_news": true,
+    "with_events": true
+  },
+  "cost_model": {
+    "commission_bps": 2.5,
+    "stamp_duty_sell_bps": 5.0,
+    "slippage_bps": 5.0,
+    "fill_rule": "next_trading_day_open",
+    "eval_rule": "close"
+  },
+  "notes": "本配置为冻结版本；生产观察只接受已提交配置，运行中不得调参。"
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Quantbox daily taker shadow maturity schedule (UTC 00:17)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# Counts only fully closed UTC days. 00:17 avoids the legacy 00:10 execution
+# audit and the OKX five-minute watchdog at 00:15.
+OnCalendar=*-*-* 00:17:00 UTC
+Persistent=true
+Unit=quantbox-taker-shadow-status.service
+
+[Install]
+WantedBy=timers.target

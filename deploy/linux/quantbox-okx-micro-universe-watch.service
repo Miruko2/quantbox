@@ -1,0 +1,41 @@
+[Unit]
+Description=Quantbox resident OKX research-universe (29 perps) public microstructure collector
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Public bbo-tbt/books5/trades only: no API key, account access or orders.
+# Separate stream from the BTC/ETH 90-day execution evidence (own directory,
+# health file, blind-window ledger and process lock): a hiccup on 29 alts must
+# never mark a BTC/ETH evidence day incomplete. The symbol list is the
+# research-admitted 29 (candidate_spec_v2.AUDIT_PASSED_SYMBOLS), pinned by test.
+# 60-second buckets: ~1.5 KB/row -> ~65 MB/day for 29 coins on a 30 GB disk.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data okx-micro-watch --symbols AAVE/USDT,ADA/USDT,ARB/USDT,AVAX/USDT,BCH/USDT,BNB/USDT,BTC/USDT,CRV/USDT,DOGE/USDT,DOT/USDT,ETC/USDT,ETH/USDT,FIL/USDT,HMSTR/USDT,HYPE/USDT,KAITO/USDT,LINK/USDT,LTC/USDT,NEAR/USDT,PARTI/USDT,PEPE/USDT,SHIB/USDT,SOL/USDT,SUI/USDT,UNI/USDT,VIRTUAL/USDT,WLD/USDT,XLM/USDT,XRP/USDT --bucket-seconds 60 --stream microstructure_ws_universe
+Restart=on-failure
+RestartSec=30
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+# 2026-09-02 Windows probe: 53.3 MiB peak working set for 29 coins x 3 channels at
+# 55,676 source events per 75s (~740/s), zero reconnects. The 50k trade-id dedupe
+# window was not yet full at 75s; allow for it and keep a hard ceiling.
+MemoryHigh=128M
+MemoryMax=192M
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

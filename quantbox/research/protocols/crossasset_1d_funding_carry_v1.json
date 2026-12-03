@@ -1,0 +1,110 @@
+{
+  "protocol_version": 1,
+  "family_id": "crossasset-1d-funding-carry-basket-v1",
+  "nature": "new_orthogonal_family_train_only",
+  "nature_note": "U5 阶段唯一允许的新家族。经济机制与 look_002(1d截面动量)正交：alpha 来自资金费极端后的均值回归，不是过去价格收益率排名。不是 look_002 换名重跑。",
+  "epoch_protocol": "crossasset_epoch_v2_protocol.json (config_hash=48ea8c310495)",
+  "created_at": "2026-07-12",
+  "created_by": "U5 pre-registration (before viewing any result)",
+  "look_id": "look_003",
+
+  "economic_mechanism": {
+    "hypothesis": "永续合约资金费率反映多空力量失衡。funding 极正=多头过度杠杆拥挤(超买)，funding 极负=空头过度杠杆拥挤(超卖)。极端 funding 后倾向均值回归：做多 funding 最负的币(空头拥挤),做空 funding 最正的币(多头拥挤)。",
+    "orthogonality_to_look_002": "look_002 用过去价格收益率排名(动量)；本家族用资金费率排名(carry/均值回归)。alpha 来源完全不同：动量 vs funding 均值回归。",
+    "orthogonality_to_rejected_families": "与23个1h单币波段家族(动量/ATR/RSI/basis等)和look_001(ATR迁移)均正交。REF-6C是单币funding极端值反转，本家族是30币截面funding排名+篮子，机制和截面宽度都不同。"
+  },
+
+  "instruments": {
+    "exchange": "OKX",
+    "instrument_type": "perpetual_swap",
+    "quote_currency": "USDT",
+    "timeframe": "1h -> resample 1d",
+    "direction": "long_short_symmetric",
+    "universe": "30 symbols PIT dynamic universe (universe_snapshot_30.json)"
+  },
+
+  "frozen_signal_semantics": {
+    "source_file": "quantbox/research/sectional_basket.py (BasketConfig + sectional_basket_signals)",
+    "ranking_metric": "过去 lookback_carry 日的平均资金费率(funding rate)",
+    "lookback_carry": 7,
+    "lookback_carry_note": "用过去7天(168h)的平均funding rate排名。7天足够平滑日内噪声，又不太长以至于失去funding极端信号。",
+    "long_selection": "funding rate 最负的 n_long 个币(空头拥挤, 买入)",
+    "short_selection": "funding rate 最正的 n_short 个币(多头拥挤, 卖出)",
+    "n_long": 3,
+    "n_short": 3,
+    "min_per_side": 3,
+    "risk_weighted": true,
+    "vol_lookback": 20,
+    "hold": 5,
+    "rebalance_freq": "每 hold 日调仓一次(持有5d后重新排名)",
+    "universe_filter": "只在当日PIT eligible universe内排名，严禁未来上市/未来满足流动性的币",
+    "tie_break": "并列时按 symbol 字母序确定性选择"
+  },
+
+  "frozen_backtest_semantics": {
+    "source_file": "quantbox/research/sectional_basket.py::backtest_sectional_basket",
+    "entry_timing": "signal on bar[t] close -> entry on bar[t+1] open",
+    "exit_timing": "持有 hold 根后 open 退出",
+    "leverage_model": {
+      "exposure_mult": "leverage * size_frac",
+      "size_frac_default": 0.10,
+      "liq_distance": "0.6 / max(leverage, 1.0)",
+      "max_leverage_no_stop": 5
+    },
+    "liquidation_timing": "X6c口径：触发bar close+单边成本同步退出；双腿同bar均liquidated_symbols；任意强平->REJECT_LIQUIDATION",
+    "funding_cost": "funding PnL 按持仓实际跨过的结算时间戳计费，区间(entry_ts, exit_ts]半开",
+    "atomic_bookkeeping": "整篮原子接受/拒绝，任一腿缺数据/funding空洞/不安全->整篮跳过，无孤儿单腿",
+    "cost_model": "1x->base, 2x->2x, 3x->2x*1.5；流动性较差币用更高压力档；成本含taker fee+滑点+funding+清算成本",
+    "equity_curve": "同exit聚合后复利，不逐腿复利",
+    "sharpe": "基于每日组合净值，sqrt(365)年化"
+  },
+
+  "cost_and_leverage_reporting": {
+    "cost_tiers_reported": ["1x", "2x", "3x"],
+    "primary_verdict_tier": "2x",
+    "leverage_tiers": [5],
+    "leverage_note": "5x为第一研究档。无止损策略leverage>5 fail-closed。10x/20x在5x多窗口+压力成本通过后才检查，本次不评估。",
+    "user_preference": "crypto只用5-20x杠杆，多空都行"
+  },
+
+  "train_only_gates": {
+    "split": "train_fit 70% / oos 30%（按协议冻结的时间边界）",
+    "primary_gates_2x_5x": [
+      "OOS可核算闭合交易>=60",
+      "2x-cost下组合复利收益>0",
+      "组合Sharpe>0",
+      "多窗口(6窗)中>=3窗正收益",
+      "multiwindow median>0",
+      "无强平事件(verdict=ok_no_liquidation)或有强平但仍满足上述收益门槛(此时verdict=REJECT_LIQUIDATION)"
+    ],
+    "fail_action": "失败立即记录并停止，不进入validation",
+    "multiwindow": "6窗口跨regime稳健性诊断，每窗70%fit/30%oos"
+  },
+
+  "forbidden_after_viewing_results": [
+    "改lookback_carry 7",
+    "改n_long/n_short 3",
+    "改hold 5",
+    "改排名指标(从funding rate换成别的)",
+    "删亏损币",
+    "换时间段/窗口",
+    "看结果后改任何冻结参数"
+  ],
+
+  "data_binding": {
+    "epoch_protocol_hash": "48ea8c310495",
+    "data_fingerprint": "9bdfa31c5df6",
+    "universe_snapshot": "reports/experiments/cross_asset/universe_snapshot_30.json",
+    "cost_snapshot": "per-symbol costs.json (base/2x tiers)",
+    "code_commit": "to be filled at run time"
+  },
+
+  "look_ledger_binding": {
+    "look_id": "look_003",
+    "budget_consumed": 1,
+    "remaining_after": 10,
+    "ledger_path": "reports/experiments/crypto_look_ledger.jsonl",
+    "append_only": true,
+    "no_delete_failures": true
+  }
+}

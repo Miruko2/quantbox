@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "analysis_version": "crypto_radar_forward_analysis_v1",
+  "source_forward_protocol_version": "crypto_radar_forward_v1",
+  "source_forward_config_sha256": "c7fc0a1d89bc0cd588ca91a6ab3e0474794ea313607d8119bb9d0ea0b51a2d03",
+  "locked_at": "2026-07-16T12:45:00Z",
+  "evidence_disclosure": {
+    "starting_events_observed_before_lock": 0,
+    "watch_t1_outcomes_observed_before_lock": 20,
+    "primary_horizon_selection_basis": "startup_continuation_over_one_day_not_observed_watch_t1_return"
+  },
+  "primary": {
+    "population": "starting_episode_starts",
+    "horizon_hours": 24,
+    "independent_unit": "signal_close_cluster",
+    "within_cluster_aggregation": "equal_weight_mean",
+    "endpoint": "relative_btc_return",
+    "guardrail": "net_return_after_frozen_cost",
+    "alternative": "greater_than_zero",
+    "confidence_interval": {
+      "method": "percentile_cluster_bootstrap",
+      "confidence_level": 0.95,
+      "sidedness": "one_sided_lower",
+      "resamples": 10000,
+      "seed": 20260716
+    }
+  },
+  "readiness": {
+    "min_calendar_days": 30,
+    "min_starting_episode_starts": 30,
+    "min_mature_primary_outcomes": 30,
+    "min_primary_signal_clusters": 20,
+    "min_primary_outcome_coverage": 0.9,
+    "max_primary_missing_rate": 0.1,
+    "require_artifact_count_consistent": true,
+    "max_overdue_pending": 0
+  },
+  "decision": {
+    "primary_lower_confidence_bound_gt": 0.0,
+    "cluster_mean_net_return_gt": 0.0,
+    "ready_but_pass_not_met": "reject_not_demonstrated",
+    "not_ready": "inconclusive_not_ready",
+    "data_quality_blocked": "inconclusive_data_quality"
+  },
+  "secondary": {
+    "population": "starting_episode_starts",
+    "horizons_hours": [1, 4, 72],
+    "endpoint": "relative_btc_return",
+    "test": "one_sided_cluster_sign_flip",
+    "resamples": 10000,
+    "seed": 20260717,
+    "family_alpha": 0.05,
+    "multiple_testing_correction": "holm_bonferroni",
+    "promotion_eligible": false
+  },
+  "semantics": {
+    "observation_only": true,
+    "automatic_parameter_search": false,
+    "automatic_horizon_selection": false,
+    "champion_promotion": false,
+    "account_access": false,
+    "order_entry": false
+  }
+}

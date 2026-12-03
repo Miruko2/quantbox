@@ -1,0 +1,13 @@
+[Unit]
+Description=Quantbox Binance force-order heartbeat audit (every 15 minutes UTC)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# 15 minutes: collector heartbeats every 30s and is stale after 15 minutes.
+# Daily is too slow for a stream with zero lookback.
+OnCalendar=*-*-* *:00,15,30,45:00 UTC
+Persistent=true
+Unit=quantbox-binance-liq-audit.service
+
+[Install]
+WantedBy=timers.target

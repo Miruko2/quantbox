@@ -1,0 +1,19 @@
+{
+  "name": "quantbox 面板",
+  "short_name": "quantbox",
+  "description": "quantbox 只读面板（含 M1 模拟交易）",
+  "start_url": "/#paper",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070a11",
+  "theme_color": "#070a11",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

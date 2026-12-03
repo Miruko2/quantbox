@@ -1,0 +1,41 @@
+[Unit]
+Description=Quantbox daily strict PIT replay audit (read-only diagnostic)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Why this unit exists (2026-07-27 measured, not assumed):
+# `retirement-status` derives ashare_frozen_v1.independent_signal_dates from the newest
+# artifact under reports/automation/strict_pit_replay/. Nothing on the server was
+# writing that artifact, so the counter stayed at 0 while PIT snapshots accumulated to
+# 12 - i.e. the "pipeline failed to accumulate samples" branch of
+# strategy_retirement_v1.observation_timeout would eventually fire for a purely
+# procedural reason. Running the replay by hand does not help either: reports/ is owned
+# by quantbox, so an operator shell (quantops) computes the result and then dies with
+# PermissionError before it can persist the audit.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli screen-backtest --strict-pit-replay --months 12
+# Exit 2 means "data gate not met" (currently: fewer than 5 independent snapshot dates)
+# and is the EXPECTED state until enough dates mature. SuccessExitStatus only stops
+# systemd from reporting a daily failure for a known-immature sample; it must NEVER be
+# read as valid_for_inference=true. The audit artifact carries the real verdict.
+SuccessExitStatus=2
+# Serial on purpose: no --workers 0. This runs while the resident exec-watch service
+# and the observation timers share the box; a diagnostic must not starve collection.
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# The replay is read-only research over the irreplaceable corpus: it may write its own
+# audit artifact and nothing else. /opt/quantbox/data is deliberately NOT granted - a
+# diagnostic must never be able to modify the data it reads.
+ReadWritePaths=/opt/quantbox/reports
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-strict-replay.timer only.

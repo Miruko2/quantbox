@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "radar_version": "crypto_radar_v1",
+  "exchange_id": "okx",
+  "market_type": "swap",
+  "quote": "USDT",
+  "timeframe": "1h",
+  "universe": {
+    "max_symbols": 20,
+    "min_quote_volume_usdt_24h": 5000000,
+    "quote_volume_method": "linear_swap_base_ccy_times_last_v1",
+    "require_active_spot_pair": true,
+    "min_listing_age_days": 30,
+    "excluded_bases": [
+      "USDT", "USDC", "TUSD", "DAI", "FDUSD", "USD1", "USDE", "USDS", "PYUSD", "GHO", "FRAX", "LUSD",
+      "AAPL", "AMZN", "AMD", "ADBE", "ALAB", "AAOI", "AMAT", "ANTHROPIC", "GOOGL", "MSTR", "COIN", "HOOD",
+      "NFLX", "NVDA", "META", "MSFT", "TSLA", "BABA", "NIO", "PLTR", "SNDK", "MU", "SPCX", "SKHYNIX",
+      "XAU", "XAG", "XPL", "SLX", "CL", "SOXL"
+    ],
+    "leveraged_suffixes": ["3L", "3S", "5L", "5S", "UP", "DOWN", "BULL", "BEAR"]
+  },
+  "history": {
+    "fetch_bars": 200,
+    "min_bars": 96,
+    "max_stale_hours": 2,
+    "max_gaps_last_72h": 2
+  },
+  "request": {
+    "max_public_calls": 48,
+    "max_retries": 1,
+    "retry_backoff_seconds": 0.5,
+    "timeout_ms": 15000
+  },
+  "signal": {
+    "donchian_hours": 24,
+    "fast_ma_hours": 24,
+    "slow_ma_hours": 72,
+    "volume_baseline_hours": 24,
+    "starting_score": 70,
+    "watch_score": 45,
+    "min_breakout_pct": 0,
+    "min_volume_ratio": 1.5,
+    "overheated_return_4h": 0.12,
+    "overheated_return_24h": 0.25,
+    "extreme_funding_abs": 0.001,
+    "max_spread_bps": 35,
+    "oi_divergence_price_4h": 0.02,
+    "oi_divergence_drop": -0.05
+  },
+  "semantics": {
+    "label": "只读行情观察，不构成交易建议",
+    "account_access": false,
+    "order_entry": false,
+    "automatic_parameter_search": false
+  }
+}

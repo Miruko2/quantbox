@@ -1,0 +1,23 @@
+[Unit]
+Description=Quantbox read-only OKX execution microstructure watchdog
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Offline audit. Stale heartbeat, open blind window, incomplete subscription,
+# or any silent symbol/channel remains a non-zero systemd failure.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data okx-micro-audit
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-okx-micro-audit.timer only.

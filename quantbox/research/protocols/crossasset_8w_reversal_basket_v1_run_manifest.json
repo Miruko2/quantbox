@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "family_id": "crossasset-8w-reversal-basket-v1",
+  "look_id": "look_004",
+  "stage": "research-oos",
+  "created_at": "2026-07-12",
+  "created_before_historical_run": true,
+  "protocol_path": "quantbox/research/protocols/crossasset_8w_reversal_basket_v1.json",
+  "runner_path": "quantbox/research/long_horizon_reversal.py",
+  "universe_snapshot_path": "reports/experiments/cross_asset/universe_snapshot_v46k.json",
+  "protocol_commit": "94d2529f91b4e272c1dd921b461c9da8f4e68187",
+  "implementation_commit": "e07495190892beb149b3c80075074355d8f7833a",
+  "symbols_source_hash": "4ca8858d703e46f4",
+  "cost_files_count": 24,
+  "hashes": {
+    "protocol_sha256": "f71e1780f03a699406dacb029d7a1544267f2ebda5b4d8176135bac490cea61f",
+    "runner_sha256": "729156d0a6c99e2f392ec2173037d84c4f110eb59bdbb38cd2f421b8c813973d",
+    "data_fingerprint": "9a0e3c75d205",
+    "universe_snapshot_sha256": "24a215bfb648c820a5efd25e56bde30798866ac48cd71f450f4c2ea9bf6a42b8",
+    "cost_snapshot_sha256": "4de13c394d9ff482b040a957af32aff189ea47d316ff31d7a9667e60ce7de54e"
+  },
+  "fully_audited_symbols": [
+    "AAVE/USDT",
+    "ADA/USDT",
+    "ARB/USDT",
+    "AVAX/USDT",
+    "BCH/USDT",
+    "BNB/USDT",
+    "BTC/USDT",
+    "DOGE/USDT",
+    "ETH/USDT",
+    "FIL/USDT",
+    "HMSTR/USDT",
+    "HYPE/USDT",
+    "KAITO/USDT",
+    "LINK/USDT",
+    "NEAR/USDT",
+    "PARTI/USDT",
+    "PEPE/USDT",
+    "SOL/USDT",
+    "SUI/USDT",
+    "UNI/USDT",
+    "VIRTUAL/USDT",
+    "WLD/USDT",
+    "XLM/USDT",
+    "XRP/USDT"
+  ],
+  "frozen_command": ".venv\\Scripts\\python.exe -m quantbox.research.long_horizon_reversal --stage research-oos --manifest quantbox/research/protocols/crossasset_8w_reversal_basket_v1_run_manifest.json --output reports/experiments/cross_asset/reversal_look004_research_oos.json",
+  "verification_command": ".venv\\Scripts\\python.exe -m quantbox.research.long_horizon_reversal --stage research-oos --manifest quantbox/research/protocols/crossasset_8w_reversal_basket_v1_run_manifest.json --verify-only",
+  "forbidden_stages": [
+    "validation",
+    "holdout",
+    "post-gap-forward",
+    "demo",
+    "live"
+  ],
+  "look_budget": {
+    "remaining_before_run": 10,
+    "remaining_after_run": 9,
+    "verify_only_consumes_look": false,
+    "historical_run_consumes_once": true
+  }
+}

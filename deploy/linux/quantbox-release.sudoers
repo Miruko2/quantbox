@@ -1,0 +1,4 @@
+# Passwordless access is limited to the root-owned release helper. The helper
+# accepts only fixed commands/paths and activates root-owned systemd units;
+# uploaded releases run as the unprivileged quantbox service account.
+quantops ALL=(root) NOPASSWD: /usr/local/sbin/quantbox-release

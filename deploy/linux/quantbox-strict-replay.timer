@@ -1,0 +1,19 @@
+[Unit]
+Description=Quantbox strict PIT replay schedule (weekdays 18:30 Asia/Shanghai)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# 18:30 is after the last ashare-trigger observation window (17:10 Asia/Shanghai), so the
+# day's PIT snapshot and event file are already closed on disk. Weekdays only: the replay
+# needs closed trading days, and a weekend run would just recompute the same audit.
+OnCalendar=Mon..Fri *-*-* 18:30:00 Asia/Shanghai
+# A missed run (host down, deploy window) must still produce the audit, otherwise the
+# signal-date counter silently stops advancing - which is the failure this unit exists to
+# prevent in the first place.
+Persistent=true
+# Bounded jitter so the replay never lands exactly on another timer's edge.
+RandomizedDelaySec=10min
+Unit=quantbox-strict-replay.service
+
+[Install]
+WantedBy=timers.target

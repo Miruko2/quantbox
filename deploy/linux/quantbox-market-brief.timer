@@ -1,0 +1,15 @@
+[Unit]
+Description=Quantbox daily crypto market-structure brief schedule (UTC 00:50)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# After oi-collect (00:20), rubik-stats (00:30) and the hourly liquidation
+# pull at :40, so the snapshot sees the just-closed UTC day's OI/stats.
+# Persistent=true: a missed calendar night still produces the next brief
+# on boot (the brief is a snapshot, not a sliding-window salvage).
+OnCalendar=*-*-* 00:50:00 UTC
+Persistent=true
+Unit=quantbox-market-brief.service
+
+[Install]
+WantedBy=timers.target

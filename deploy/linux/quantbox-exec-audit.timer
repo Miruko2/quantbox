@@ -1,0 +1,12 @@
+[Unit]
+Description=Quantbox daily execution-data audit schedule (UTC 00:10)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# Just after the UTC day boundary, so the just-closed UTC day is counted.
+OnCalendar=*-*-* 00:10:00 UTC
+Persistent=true
+Unit=quantbox-exec-audit.service
+
+[Install]
+WantedBy=timers.target

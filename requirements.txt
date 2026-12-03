@@ -1,0 +1,55 @@
+# 运行时依赖。全部精确 pin。
+#
+# 为什么是精确 pin 而不是 >=:
+# 这套系统的失败模式是"静默错数据"——akshare 的解析层与具体版本强耦合(列名/单位/
+# 接口路径一变就悄悄给出错的数字)，pandas / numpy / pyarrow 的行为变化会同样安静地
+# 改变回测结果与不可变制品的哈希。用 `>=` 意味着换台机器重装就可能拿到不同的数字，
+# 而这个仓库里每一份证据包都绑了内容摘要。所以这里锁死直接依赖；完整传递闭包见
+# requirements-lock.txt。
+#
+# 升级流程(不要只改版本号就装):
+#   1. 改下面的版本号到目标版本
+#   2. .venv\Scripts\python.exe -m pip install -r requirements.txt --force-reinstall --no-deps <包名>
+#   3. .venv\Scripts\python.exe -m pytest tests/test_data_contracts.py -v
+#      (契约测试全绿才可合入; 断网时部分用例 skip 不算通过, 需真实联网至少一次全绿)
+#   4. .venv\Scripts\python.exe -m pytest            (全量)
+#   5. 若失败: 看 tests/test_data_contracts.py 的断言, 修复
+#      data/ashare.py|events.py|news.py 的解析逻辑, 重跑步骤 3
+#   6. 刷新锁文件: .venv\Scripts\python.exe -m pip freeze > requirements-lock.txt
+#
+# 下列版本为 2026-07-27 全量 2243 passed 时的实测组合。
+
+# ---- 数据与计算 ----
+pandas==3.0.3
+numpy==2.5.1
+pyarrow==24.0.0
+
+# ---- 行情数据源 ----
+akshare==1.18.64  # 解析层强耦合: 升级前必跑 tests/test_data_contracts.py
+baostock==0.9.2  # A3: 日线降级链第四级(免token独立域名)
+ccxt==4.5.64  # 交易所公共数据(OKX/Binance), 只读行情不下单
+requests==2.34.2  # data/ashare.py|events.py|news.py 等 6 处直接 import;
+                  # 此前仅靠 akshare 传递依赖带进来, akshare 一旦不再依赖它数据层就断
+
+# ---- 面板与 CLI ----
+fastapi==0.139.0
+uvicorn==0.50.0
+typer==0.26.8
+rich==15.0.0
+
+# ---- 部署门槛需要（不是开发便利品）----
+# 服务器端发布流程会在 release venv 里跑 pytest 作为切换前的硬门槛:
+#   deploy/linux/quantbox-release:425
+#     runuser -u quantbox -- "${stage}/.venv/bin/python" -m pytest \
+#       tests/test_deploy_linux_units.py tests/test_deploy_release_scripts.py \
+#       tests/test_execution_resident.py tests/test_pit_snapshot.py tests/test_event_history.py
+# 而该 venv 只按 requirements.txt 构建(同文件:410)。所以 pytest 属于**服务器运行时契约**。
+# 曾把它拆到 requirements-dev.txt 并注明"服务器不需要", 结果部署直接
+# `No module named pytest` 失败(旧版被正确保留)。tests/test_deploy_release_scripts.py
+# 里有防回归断言, 别再把它挪走。
+pytest==9.1.1
+
+# ---- 研究与出图 ----
+lightgbm==4.6.0
+matplotlib==3.11.0
+pdfplumber==0.11.10  # 指数调样官方公告 PDF 表格解析(仅研究/数据刷新路径)

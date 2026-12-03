@@ -1,0 +1,172 @@
+{
+  "protocol_version": 1,
+  "family_id": "crossasset-epoch-v2-protocol",
+  "nature": "epoch_protocol_pre_registration",
+  "nature_note": "本文件是新研究 epoch 的预注册协议，先于任何新资产策略收益查看。定义新 epoch 的数据边界、PIT 动态币池规则、universe 资格门槛、look 预算结转、晋级门槛和停止条件。协议提交后不得根据结果修改。本协议不绑定任何具体策略家族（策略家族在 U5 阶段另写家族级预注册）。",
+  "epoch_id": "cross_asset_v2",
+  "created_at": "2026-07-12",
+  "created_by": "U3-A pre-registration (before viewing any new-asset strategy result)",
+
+  "relation_to_old_epoch": {
+    "old_epoch": "cross_asset_v1 (BTC+ETH+SOL+XRP+DOGE, data cutoff 2026-07-11)",
+    "old_epoch_status": "CLOSED_CONTAMINATED (U2, 2026-07-12)",
+    "old_look_budget_remaining": 11,
+    "carryover_rule": "新 epoch 不重置旧预算。旧 11 个 look 额度继续有效，作为跨 epoch 上限。新 epoch 不额外赠送新额度。剩余 11 个额度只能在新 epoch（新资产或新增未见时间）下使用，不得回到旧 5 币 x 截至 2026-07-11 的已污染参数空间。",
+    "old_parameter_space_permanently_frozen": "旧 5 币 x 截至 2026-07-11 的 lb/hold/周期/币种子集/止损参数空间永久冻结；禁止改任何参数复活 look_002。",
+    "old_rejected_families_not_revivable": [
+      "23 个 1h 单币波段家族(轮69-74) - REJECT",
+      "look_001 ATR 跨资产迁移 - REJECT_TRANSFER",
+      "look_002 1d 截面动量 - REJECT_LIQUIDATION + INVALIDATED_ENGINE",
+      "X5.2 方向2 BTC/ETH价差beta中性 - 先验不够强",
+      "X5.2 方向3 OI/清算新数据维度 - 不可审计多年历史",
+      "X5.2 方向4 多时间尺度状态过滤 - 先验不够强"
+    ],
+    "engine_infrastructure_reuse": "X6c 纠错后的 sectional_momentum / swing_cross_asset 引擎可作为基础设施复用，但 look_002 的经济机制(1d lb=20/hold=5 top1/bottom1 momentum)禁止作为已修复重新立项--引擎修复不等于经济机制重新验证。若在新 epoch 做截面动量，必须作为全新家族、占新 look 额度、并承认旧 epoch 已查看的 4h/1d 参数邻域。"
+  },
+
+  "new_epoch_data_boundary": {
+    "sufficient_conditions": "新 epoch 启动需满足以下任一全新未见前提：(1) 新增未见资产（当前 5 币之外的高流动 OKX 永续）；(2) 新增未见时间（2026-07-12 之后的新 K线+funding 数据，至少积累 3 个月）。本次 U3-B 阶段走前提(1)：引入 20~30 个新资产。",
+    "exchange": "OKX",
+    "instrument_type": "perpetual_swap",
+    "quote_currency": "USDT",
+    "data_cutoff_target": "2026-07-12 (与旧 epoch cutoff 2026-07-11 相邻，新资产为全新未见)",
+    "no_overlap_with_old": "新资产必须与旧 5 币(BTC/ETH/SOL/XRP/DOGE)不重叠。新时间必须用 perp-data update 断点续连补齐，过 audit 全绿后才可立项。"
+  },
+
+  "pit_dynamic_universe": {
+    "rationale": "今天还活着的币倒推全部历史会制造幸存者偏差。必须建 PIT 动态币池：每个历史时点只用当时已知信息决定哪些币可交易。",
+    "initial_target_size": "20~30 个高流动 OKX USDT 永续",
+    "expansion_rule": "数据链稳定后才能扩到 40~50；不得按历史收益挑币。",
+    "eligibility_rules": {
+      "rule_source": "只用当时已知信息，不得用未来信息。",
+      "listed": "已上市（合约已上线交易）",
+      "min_history_days": 180,
+      "rolling_liquidity_window_days": 30,
+      "rolling_liquidity_threshold": "过去 30 天滚动成交额/数据完整性达到门槛（具体阈值在 universe snapshot schema 中写死，见下方）",
+      "exclude_stablecoins": true,
+      "exclude_leverage_tokens": true,
+      "exclude_rebased_tokens": true,
+      "exclude_spec_anomalies": "价格或合约规格异常的标的排除",
+      "exclude_long_data_gaps": "长期缺 K线/资金费率的标的排除",
+      "oi_not_hard_gate": "不把历史 OI 作为硬门槛，除非取得可审计、连续、PIT 的官方历史 OI",
+      "no_pre_listing_backfill": "上市前绝不回填；下市后强制退出",
+      "preserve_listing_delisting_evidence": "保留 listing/delisting/spec 变更证据",
+      "survivorship_limited_flag": "若无法取得历史下市合约，必须把结果标注为 survivorship_limited=true，不得声称代表完整历史市场"
+    },
+    "download_list_generation": {
+      "rule": "下载清单由规则生成，不由 AI 手选看起来会涨的币",
+      "two_phase": "可先抓官方合约元数据和不含策略收益的质量数据，再冻结最终清单",
+      "no_return_based_filtering": "不得利用收益/Sharpe/未来涨跌筛币；任何利用收益筛币的行为都消耗并污染 look"
+    },
+    "universe_snapshot_requirements": {
+      "reproducible": "新增可复现的 universe snapshot：每个日期记录 eligible/ineligible、原因、所用滚动流动性和数据版本",
+      "per_rebalance": "每个调仓点只在当日 eligible universe 内排名；严禁使用未来才上市/未来才满足流动性的币",
+      "no_future_assets_in_ranking": "调仓日的 universe 只含当日已满足资格的币"
+    }
+  },
+
+  "per_symbol_data_requirements": {
+    "required_files": ["ohlcv_1h", "mark_1h", "index_1h", "basis_1h", "funding", "specs", "costs", "manifest", "quality", "provenance"],
+    "funding_cdn_archive": "每币用 perp-data fetch-funding-cdn + import-funding-cdn 补齐多年官方资金费归档",
+    "fail_closed": "缺关键维度的币 fail-closed，不得用静默填零代替",
+    "all_on_f_drive": "全部落 F 盘，支持断点续连；TEMP 钉 data/_tmp。禁止落 C 盘。",
+    "per_symbol_and_portfolio_fingerprint": "每币和组合都生成 fingerprint"
+  },
+
+  "look_budget_carryover": {
+    "max_new_families_per_epoch": 12,
+    "max_batches": 2,
+    "families_per_batch": 6,
+    "used_so_far": 1,
+    "remaining": 11,
+    "remaining_is_cross_epoch_ceiling_only": "remaining=11 只能作为跨 epoch 的上限，不得解释为当前旧数据上还有 11 次可随意尝试的机会",
+    "note": "look_001=ATR迁移诊断(不算新家族预算); look_002=1d截面动量(消耗1个新家族预算, 后因引擎bug标记INVALIDATED_ENGINE但预算不退还); look_002_audit/audit2/audit3=纠错复现(不消耗新预算); 剩余11个正交家族额度只能在新 epoch 下使用.",
+    "data_download_audit_does_not_consume_look": "数据下载/质量审计不消耗策略 look；但任何利用收益、Sharpe、未来涨跌进行筛币的行为都消耗并污染 look"
+  },
+
+  "time_boundaries": {
+    "train_fit": "70% of available history (PIT, 只用当时已知数据)",
+    "validation": "固定边界，只在一次晋级判断时用，不允许用其反馈调参",
+    "holdout": "家族级一次性，失败即永久拒绝",
+    "boundaries_frozen_before_viewing": "train/validation/holdout 时间边界在协议提交时冻结，不得根据结果修改"
+  },
+
+  "promotion_gates": {
+    "train_only_first": "先 train-only + 多窗口/跨币稳定性；失败立即记录并停止，不进入 validation",
+    "validation_once": "validation 只用于一次晋级判断，不允许用其反馈调参",
+    "holdout_family_level_once": "holdout 仍为家族级一次性。失败即永久拒绝。",
+    "result_binding": "任何结论绑定协议 hash、代码 commit、数据 fingerprint、universe snapshot hash、成本快照和完整命令",
+    "champion_only_after_holdout_pass": "只有 holdout 通过且无强平/数据/成本闸失败，才允许写 crypto champion；之后才另开阶段讨论 OKX Demo。真实资金仍不开放。",
+    "new_asset_value_is_unseen_sample": "新资产的价值是未见样本。不得一边用新币选参数，一边再把相同新币称为独立验证。"
+  },
+
+  "basket_engine_requirements": {
+    "section_note": "U4 阶段实现。当前 5 币截面只做 top1/bottom1，扩到 20~30 后应支持篮子。",
+    "ranking_scope": "每个调仓点只在当日 eligible universe 内排名；严禁使用未来才上市/未来才满足流动性的币",
+    "top_bottom_quantile": "支持多空两端各取固定分位（建议协议预注册 top/bottom 20%，且每侧至少 3 个），不要事后比较 top1/top3/top5 挑最好",
+    "risk_symmetric": "两侧风险对称，优先波动率归一/风险权重",
+    "concentration_limits": "设置单币、总保证金、相关性集中度和同类币集中度上限",
+    "atomic_bookkeeping": "篮子必须原子记账：同批信号的接受/拒绝、成交成本、funding、强平和净值更新一致；禁止出现孤儿单腿",
+    "cost_model": "成本至少含 taker fee、滑点、funding、清算成本；流动性较差币使用更高压力档。禁止把所有币套用 BTC 成本。",
+    "leverage_tiers": [5, 10, 20],
+    "leverage_5x_first": "5x 为第一研究档；没有预注册硬止损和逐 bar 强平安全证据时，10x/20x 继续 fail-closed",
+    "leverage_progression": "只有 5x 在多窗口和压力成本下通过后才检查 10x；20x 只作为最后压力档，不是默认目标",
+    "user_preference": "用户偏好: crypto 只用 5-20x 权, 多空都行"
+  },
+
+  "forbidden_actions": {
+    "no_grid_search_on_old_data": "禁止在当前 5 币 x 截至 2026-07-11 的数据上继续网格搜索 lb/hold/币种/周期/止损",
+    "no_revive_look_002": "禁止用 look_002 纠错后的任何结果(包括 audit3 单段+17.3%)作为截面动量有效的依据复活该家族",
+    "no_bug_fix_as_finding": "禁止把引擎 bug 修复包装成新发现（bug 修复是工程债务偿还，不是 alpha）",
+    "no_look_consumption_without_new_data": "禁止在没有新数据/新时间的情况下消耗剩余 11 个 look 预算",
+    "no_unlimited_brute_force": "禁止高额度 AI 无上限网格/贝叶斯/遗传搜索然后只汇报最好曲线",
+    "no_repeated_holdout_viewing": "禁止反复查看 validation/holdout 后改参数、删币、换周期或换时间窗",
+    "no_return_based_symbol_picking": "禁止按收益筛币、只留下赢家、把相近参数包装成独立家族",
+    "no_bypass_via_high_quota": "禁止因为额度高/跑得久而绕过 look 预算、数据指纹、成本压力或强平闸"
+  },
+
+  "high_quota_ai_usage": {
+    "allowed": [
+      "官方数据断点续传、逐币 coverage/provenance/fingerprint 审计",
+      "PIT 成分重建、上市/下市边界测试、缺失数据和合约规格变化检测",
+      "合成数据/property tests、成交守恒、原子篮子、重复运行一致性",
+      "已预注册主规格的成本压力、bootstrap、置换检验、参数邻域脆弱性和跨币贡献分解",
+      "自动汇总全部结果和失败原因"
+    ],
+    "forbidden": [
+      "无上限网格/贝叶斯/遗传搜索，然后只汇报最好曲线",
+      "反复查看 validation/holdout 后改参数、删币、换周期或换时间窗",
+      "按收益筛币、只留下赢家、把相近参数包装成独立家族",
+      "因为额度高/跑得久而绕过 look 预算、数据指纹、成本压力或强平闸"
+    ],
+    "per_long_task_must_set": ["最大运行时长", "最大候选数", "固定随机种子", "全量结果落盘", "失败即停条件"],
+    "goal": "高额度 AI 的目标是更充分地证伪和审计，不是保证找到正收益"
+  },
+
+  "look_ledger_binding": {
+    "ledger_path": "reports/experiments/crypto_look_ledger.jsonl",
+    "must_write_per_run": ["look_id", "family_id", "parent_family", "formula_hash", "config_hash", "data_fingerprint", "universe_snapshot_hash", "splits_used", "result", "verdict"],
+    "append_only": true,
+    "no_delete_failures": true
+  },
+
+  "u3_b_acceptance_criteria": {
+    "not_just_download_count": "U3-B 的验收不是下载了几十个目录，而是：",
+    "rules_reproducible": "规则可复现",
+    "date_level_membership_reconstructable": "日期级成分可重建",
+    "pre_listing_post_delisting_untradeable": "上市前/下市后不可交易",
+    "audit_all_green_or_fail_closed": "数据审计全绿或明确 fail-closed",
+    "portfolio_fingerprint_stable": "组合指纹稳定",
+    "no_strategy_return_viewed": "该阶段仍不看策略收益"
+  },
+
+  "u4_acceptance_criteria": {
+    "engine_invariants_only": "该阶段只验证引擎不变量和合成样本，不测试新经济策略，不消耗 look"
+  },
+
+  "u5_acceptance_criteria": {
+    "at_most_one_preregistered_family": "最多一个预注册新家族的 train-only 评估，是否继续由闸门决定",
+    "new_family_must_have_independent_mechanism": "不得把 look_002 的 1d lb=20/hold=5 top1/bottom1 momentum 换个名字重跑；新家族必须有独立经济机制和与历史拒绝家族的差异声明",
+    "diagnostic_variants_count_as_multiple_testing": "诊断变体也计入多重检验，不存在免费试参数"
+  }
+}

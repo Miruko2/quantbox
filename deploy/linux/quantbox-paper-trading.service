@@ -1,0 +1,44 @@
+[Unit]
+Description=Quantbox M1 paper forward test: append public data, then one logged paper read (paper only, no orders)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=MALLOC_ARENA_MAX=2
+# Protocol paper_m1_v1. Public OKX REST + Binance Vision only: no API key, no
+# account, no order path. `cycle` appends data and makes one logged read only
+# when the data moved on; the first read covering the whole membership is the
+# protocol's final read and records its one verdict. It never seeds a corpus on
+# its own: until `v2-paper import-seed` has run it exits 2 and touches nothing.
+# Exit 0 = read made, or nothing new to read, or the test is already over.
+# Exit 2 = not seeded, or update or read refused/failed; must stay red (no SuccessExitStatus).
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli v2-paper cycle
+TimeoutStartSec=60min
+# A read builds a ~1.3 GB pandas join on a 2 GB host that also runs the A-share
+# trigger and the zero-lookback collectors. MemoryHigh makes the kernel reclaim
+# from this job's own cgroup first (it slows down, it is not killed) instead of
+# pushing the collectors into swap; idle I/O and low CPU weight keep it behind
+# everything else.
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryHigh=1G
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# data/crypto_paper (append-only paper corpus) and reports/ (paper ledger and
+# read artifacts). Nothing else is writable.
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/reports
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-paper-trading.timer only.

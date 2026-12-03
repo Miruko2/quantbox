@@ -1,0 +1,31 @@
+[Unit]
+Description=Quantbox daily read-only execution-data audit (90 complete-day gate)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# Read-only audit; does not write or hit the network. Exit code 2 means
+# "not yet 90 complete UTC days" and is the EXPECTED immature state - keep it
+# honest via SuccessExitStatus, do NOT rewrite exit 2 into sufficient=true.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data exec-audit --symbols BTC/USDT,ETH/USDT
+SuccessExitStatus=2
+# After the daily UTC-close audit, regenerate the lightweight canonical status
+# file the dashboard reads (so the page never rehashes every Parquet). The '-'
+# prefix keeps a generation hiccup from failing the audit unit; an empty closed
+# set is a legal result written as n_files=0.
+ExecStart=-/opt/quantbox/current/.venv/bin/python -m quantbox.cli data-sync canonical-status
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# canonical-status writes only data/sync/server_canonical_status.json.
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-exec-audit.timer only.

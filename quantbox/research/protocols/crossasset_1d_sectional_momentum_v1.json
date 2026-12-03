@@ -1,0 +1,126 @@
+{
+  "protocol_version": 1,
+  "family_id": "crossasset-1d-sectional-momentum-v1",
+  "nature": "new_orthogonal_family",
+  "nature_note": "1d周期截面动量多空，与已拒绝的1h单币方向波段(ATR/breakout)正交。经济机制：cross-sectional momentum（截面相对强弱），long过去20d最强/short最弱，对冲市场beta。传统资产和crypto周/月频有文献支持。",
+  "parent_family": "none (正交新家族, 非ATR迁移)",
+  "created_at": "2026-07-12",
+  "created_by": "X5.3b pre-registration (after X5.3a read-only diagnostic showed positive median)",
+
+  "instruments": {
+    "exchange": "OKX",
+    "symbols": ["BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT"],
+    "instrument_type": "perpetual_swap",
+    "timeframe": "1d",
+    "timeframe_note": "1h OHLCV重采样为1d（收盘价）。1d周期减少噪声，截面动量效应在低频更稳定。",
+    "direction": "long_short_symmetric",
+    "direction_note": "long top1 (过去20d收益最强) + short bottom1 (最弱)；多空对称对冲市场beta。"
+  },
+
+  "exploratory_diagnostic_evidence": {
+    "source": "_x5_4h1d_diag.txt (read-only, 不读策略OOS收益, 只看截面价差分布)",
+    "key_finding": "1d周期 lb=20 hold=5: top1-bot1 mean=+1.36% median=+0.46% pos_frac=0.525 t=4.90; 1h同lookback median为负",
+    "contrast_1h": "1h lb=72h: mean+0.32% median-0.05% pos_frac0.49 (先验弱, 尾部驱动)",
+    "contrast_4h": "4h所有组合 median为负 (先验弱)",
+    "interpretation": "1d周期截面动量有正中位数+pos_frac>0.52, 是稳定截面效应非尾部驱动。值得消耗1个look额度做正式train-only。"
+  },
+
+  "frozen_signal_semantics": {
+    "lookback_bars": 20,
+    "lookback_unit": "1d (20个交易日≈4周)",
+    "ranking_method": "过去20d收益率截面排名(ascending: 1=最弱, 5=最强)",
+    "entry_rule": "每根1d bar收盘后排名: long rank=5的币, short rank=1的币。并列时按symbol字母序(BTC<DOGE<ETH<SOL<XRP)确定性选择。",
+    "hold_bars": 5,
+    "hold_unit": "1d (5个交易日≈1周)",
+    "rebalance": "持有5d后强制平仓并重新排名; 不中途调仓。",
+    "cooldown_bars": 0,
+    "cooldown_note": "持有期满立即重新排名入场，无冷却（1d周期换手已低）。"
+  },
+
+  "frozen_backtest_semantics": {
+    "source": "复用swing_cross_asset.py组合层 + 1d重采样",
+    "entry_timing": "1d bar[t]收盘排名 -> bar[t+1]开盘入场。entry_price=下一根1d open。",
+    "exit_timing": "持有5根1d bar后，第6根开盘平仓。exit_price=第6根1d open。无intrabar止损（1d周期不用ATR止损，持有到期退出）。",
+    "exit_note": "本家族不用止损/止盈，纯持有到期。这是与ATR家族的本质区别（ATR是止损驱动，本家族是时间驱动截面 rebalance）。",
+    "leverage_model": {
+      "size_frac": 0.10,
+      "size_frac_note": "1d周期换手低，每币10%保证金。5币中同时只持2仓(long1+short1=20%保证金)。",
+      "liq_distance": "0.6/leverage",
+      "stop_distance_cap": "N/A (本家族无止损, 但杠杆仍受强平距离约束: 5x liq=12%, 10x liq=6%, 20x liq=3%)",
+      "safety_gate": "无止损但检查: 5d持有期内最大反向波动不超过liq_distance的50%，否则该笔标记high_risk但不拒绝（1d周期波动小于1h）。"
+    },
+    "funding_cost": "复用backtest_signals的funding逻辑: 只算持仓期间真实结算时间戳。1d bar对齐到UTC 00:00, funding 8h结算, 5d持有≈15个结算点。",
+    "portfolio_constraints": {
+      "max_concurrent_positions": 2,
+      "max_concurrent_note": "同时只持1个long+1个short=2仓。",
+      "margin_per_position": 0.10,
+      "total_margin_cap": 0.20,
+      "compounding": "按全局平仓时间复利"
+    }
+  },
+
+  "cost_and_leverage_reporting": {
+    "cost_source": "各币独立 costs.json",
+    "cost_tiers_reported": ["1x", "2x", "3x"],
+    "primary_verdict_tier": "2x",
+    "leverage_tiers": [5, 10, 20],
+    "leverage_independence": "每档独立判定。1d周期波动小于1h, 20x可能通过安全门(1h时20x全部被拒)。",
+    "user_preference": "crypto只用5-20x杠杆, 多空都行"
+  },
+
+  "x5_gates": {
+    "run_count": 1,
+    "run_count_note": "train-only探针只跑1次, 结果写入look ledger。通过才做多窗口; 失败永久关闭。",
+    "sample_gate": {
+      "total_closed_trades_min": 30,
+      "per_symbol_min": 0,
+      "per_symbol_note": "截面策略每币不保证都有交易(取决于是否被排名到top/bottom), 故不设每币下限, 只看总数。",
+      "note": "1d周期5年≈250周, 每周1对交易≈250对=500笔, 应远超30。"
+    },
+    "primary_gates_2x": [
+      "2x-cost下组合复利收益>0",
+      "组合Sharpe>0",
+      "n_trades>=30"
+    ],
+    "multiwindow_gate": {
+      "n_windows": 6,
+      "min_trades_per_window": 5,
+      "cross_regime_robust": "至少4窗可评估且>=3窗正收益+>=3窗正sharpe",
+      "note": "1d周期5年分6窗每窗约10个月, 应有足够交易。"
+    },
+    "pass_verdict": "needs_validation (然后走X7 validation/holdout, 需用户确认)",
+    "fail_verdict": "REJECT_FAMILY -> 该家族永久关闭, 不改lookback/hold/币种复活"
+  },
+
+  "forbidden_modifications_after_viewing_results": [
+    "改 lookback_bars 20",
+    "改 hold_bars 5",
+    "改 ranking method (截面收益率排名)",
+    "改 币种集合 (不删亏损币, 不加事后赢家)",
+    "改 时间周期 (不改回4h或1h)",
+    "改 entry/exit timing",
+    "看结果后改任何冻结参数"
+  ],
+
+  "orthogonality_vs_rejected": {
+    "vs_ATR_family": "ATR是单币突破+止损驱动; 本家族是截面排名+时间驱动, 无止损, 多空对冲beta。",
+    "vs_1h_swing_families": "23个1h家族都是单币方向波段; 本家族是跨币截面相对价值, 经济机制完全不同。",
+    "vs_funding_carry": "carry家族赚资金费; 本家族赚截面动量价差, 不依赖funding方向。"
+  },
+
+  "data_fingerprint_at_prereg": {
+    "data_hash": "1a657c0972f3",
+    "n_files": 45,
+    "symbols": ["BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT"],
+    "timeframe_source": "1h重采样为1d"
+  },
+
+  "look_ledger_binding": {
+    "look_id": "look_002",
+    "family_id": "crossasset-1d-sectional-momentum-v1",
+    "budget_used": 1,
+    "budget_remaining_after": 11,
+    "splits_used": ["train_fit_70pct", "oos_30pct", "multiwindow_6"],
+    "append_only": true
+  }
+}

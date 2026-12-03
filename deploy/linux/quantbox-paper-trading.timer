@@ -1,0 +1,22 @@
+[Unit]
+Description=Quantbox M1 paper forward test schedule (11:40 and 22:40 Asia/Shanghai)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# Twice a day, away from the A-share windows (06:10-08:45 recovery and
+# maintenance, 15:40-17:30 close observations, ~18:30 strict replay) and the
+# UTC 00:05-00:50 crypto chain. Binance Vision publishes a day's metrics
+# archive some hours after that UTC day ends, so the 22:40 run is the one that
+# usually advances as_of; 11:40 catches late archives. Two runs a day also keep
+# OKX funding well inside its ~3-month REST window.
+# Persistent=false on purpose: after an outage the boot already replays every
+# Persistent catch-up at once (2026-10-21: CPU near 100%), and a missed paper
+# run loses nothing the next run does not recover.
+OnCalendar=*-*-* 11:40:00 Asia/Shanghai
+OnCalendar=*-*-* 22:40:00 Asia/Shanghai
+RandomizedDelaySec=5min
+Persistent=false
+Unit=quantbox-paper-trading.service
+
+[Install]
+WantedBy=timers.target

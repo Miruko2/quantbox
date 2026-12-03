@@ -1,0 +1,35 @@
+.venv/
+.pip-cache/
+.pytest_cache/
+# pytest basetemp 固定为 .pytest_tmp/(见 pytest.ini); .pytest_tmp*/ 兜住历史上
+# 手工 --basetemp=.pytest_tmp_xxx 留下的目录, 不让它们再冒充待提交内容。
+.pytest_tmp*/
+.pytest_tmp2_*.txt
+# 一次性探针/诊断输出统一放这里, 不要再散在仓库根目录。
+/_scratch/
+.zcode/
+# 只忽略仓库根目录的临时脚本(_diag.py/_scan.py等), 不影响子目录的 __init__.py/_util.py
+/_*.py
+/_*.txt
+__pycache__/
+*.pyc
+# 注意: 用前导 / 锚定到仓库根, 否则 data/ 会误伤 quantbox/data/ 源码目录
+/data/
+/logs/
+/reports/
+/references/
+paper_account.json
+paper_futures_account.json
+live_config.json
+okx_demo_config.json
+TRADING_PAUSE
+perp_demo.lock
+ai_config.json
+ashare_holdings.json
+notify_config.json
+
+# Local secrets & temp test runs
+.env
+.env.*
+_ptmp_run/
+.ruff_cache/

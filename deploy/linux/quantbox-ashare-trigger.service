@@ -1,0 +1,28 @@
+[Unit]
+Description=Quantbox A-share daily fixed-config observation (PIT/events + observe)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# Deterministic CLI orchestration (S2): confirm the real trading day via the
+# CSI300 latest date, snapshot PIT + events, then run the frozen-config
+# observation. The observer re-verifies the closed+audited snapshot sidecars
+# and fails closed; a non-trading day is skipped (exit 0). Idempotent per
+# (date, config). No accounts, no orders, no parameter tuning.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli ashare-observe-daily
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/reports /opt/quantbox/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-ashare-trigger.timer only.

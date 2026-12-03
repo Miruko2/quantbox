@@ -1,0 +1,33 @@
+[Unit]
+Description=Quantbox read-only taker shadow 90-complete-day maturity audit
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=quantbox-okx-micro-watch.service
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Public evidence only. Exit 2 means the fixed 90-complete-day gate has not
+# matured yet; it is expected and must never be rewritten into ready=true.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data taker-shadow-status --write-artifact --summary-only
+SuccessExitStatus=2
+UMask=0077
+
+# hardening: the authoritative JSONL is read-only by protocol. Write access is
+# only for the rebuildable SQLite projection and the self-hashed status report.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/reports
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryHigh=256M
+MemoryMax=384M
+
+# No [Install]: driven by quantbox-taker-shadow-status.timer only.

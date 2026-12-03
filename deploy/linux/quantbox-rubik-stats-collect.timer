@@ -1,0 +1,14 @@
+[Unit]
+Description=Quantbox daily OKX rubik stats collection schedule (UTC 00:30)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# 00:30 UTC: after exec-audit (00:10) and oi-collect (00:20), before the
+# hourly liquidation pull at :40. Persistent=true - within the 30d/180d
+# retention windows a boot-time catch-up run still loses nothing.
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+Unit=quantbox-rubik-stats-collect.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,37 @@
+[Unit]
+Description=Quantbox weekly public-data contract audit
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+# The runner writes JUnit evidence, a bounded task-history record and its log.
+# It never reads an account, trains a model, changes research parameters or
+# places an order. Any skipped contract remains a failed/degraded systemd run.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli data-contract-check --trigger systemd_weekly
+TimeoutStartSec=20min
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+ReadWritePaths=/opt/quantbox/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-data-contract.timer only.

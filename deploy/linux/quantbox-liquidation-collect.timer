@@ -1,0 +1,15 @@
+[Unit]
+Description=Quantbox hourly OKX liquidation collection schedule (UTC :40)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# Hourly at :40 UTC: offset from oi-collect 00:20 and exec-audit 00:10.
+# Measured window is ~23h, so a single missed hour is recoverable; a missed
+# calendar day is not. Persistent=true: if the box was down at the scheduled
+# time, run on next boot while still inside the 23h window.
+OnCalendar=*-*-* *:40:00 UTC
+Persistent=true
+Unit=quantbox-liquidation-collect.service
+
+[Install]
+WantedBy=timers.target

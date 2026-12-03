@@ -1,0 +1,48 @@
+{
+  "policy_id": "ashare_strict_pit_adjudication_safety_v1",
+  "policy_version": 1,
+  "created_at": "2026-08-23",
+  "status": "frozen",
+  "scope": {
+    "protocol_id": "ashare_strict_pit_decision_v1",
+    "window_id": "A3"
+  },
+  "purpose": "Add fail-closed implementation safety and pre-registered robustness disclosure without changing the frozen v1 alpha gates or thresholds.",
+  "formal_month_schedule": {
+    "authority_default_months": [
+      "2026-09",
+      "2026-10"
+    ],
+    "reason": "2026-08-13 has a permanent accepted-corpus gap, so August can never satisfy the frozen complete-month definition. September plus October is the first feasible pair.",
+    "changes_frozen_complete_month_rule": false,
+    "changes_frozen_gate_thresholds": false
+  },
+  "lookahead_guard": {
+    "blocking": true,
+    "failure_action": "raise_without_verdict_or_artifact",
+    "checks": [
+      "all_consumed_universe_bars_at_or_before_as_of",
+      "all_consumed_index_bars_at_or_before_as_of",
+      "calendar_at_or_before_as_of",
+      "signal_dates_at_or_before_as_of",
+      "scored_date_keys_at_or_before_as_of",
+      "prepared_signal_dates_equal_audited_signal_dates",
+      "scored_date_keys_equal_prepared_signal_dates",
+      "every_signal_forward_settlement_in_calendar_at_or_before_as_of"
+    ],
+    "future_inventory_rule": "Future PIT/events files may exist on disk during a historical rerun, but they must not appear in consumed signal dates, scored dates, calendar rows, or price/index inputs."
+  },
+  "cost_stress_disclosure": {
+    "multiple": 5.0,
+    "blocking_alpha_gate": false,
+    "eligible_to_change_verdict": false,
+    "formal_gate_cost_multiple": 2.0,
+    "reason": "The 5x view is a robustness disclosure registered before the September-October formal result. Only the frozen 2x gates determine the v1 verdict."
+  },
+  "prohibitions": [
+    "Do not promote the 5x disclosure into a rejection gate after observing the formal result.",
+    "Do not use the 5x disclosure to rescue a v1 rejection.",
+    "Do not treat a passing lookahead guard as proof that unconsumed future inventory is absent; it proves the evaluated projection did not consume it.",
+    "Do not modify ashare_strict_pit_decision_v1.json or reinterpret its six formal gates."
+  ]
+}

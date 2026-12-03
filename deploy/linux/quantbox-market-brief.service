@@ -1,0 +1,36 @@
+[Unit]
+Description=Quantbox daily crypto market-structure brief (read-only percentiles)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+# Ordering only, no dependency: the 45-minute calendar gap (00:05 -> 00:50) is
+# not ordering. After a `Persistent=true` catch-up both timers fire in the same
+# transaction, and the brief would then photograph a corpus mid-refresh (writes
+# are per-file atomic, so no torn file - but the cross-section would mix
+# refreshed and unrefreshed coins). No Requires/Wants: a failed refresh must
+# still yield a brief, flagged stale, rather than no page at all.
+# All three are brief inputs: funding/basis (refresh), OI quadrants (oi-collect)
+# and the rubik stats collected next to them. Ordering costs nothing when they
+# are not queued.
+After=quantbox-perp-refresh.service quantbox-oi-collect.service quantbox-rubik-stats-collect.service
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# Reads local OKX corpus only (no network). Writes the daily status snapshot
+# under reports/crypto_market_structure/. Not a signal, not a shadow ledger.
+# Exit 2 = generation failed and must stay red (no SuccessExitStatus).
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data market-brief
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Brief is read-only over the corpus: it may write its own report and nothing
+# else. /opt/quantbox/data is deliberately NOT granted.
+ReadWritePaths=/opt/quantbox/reports
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-market-brief.timer only.

@@ -1,0 +1,343 @@
+{
+  "protocol_id": "ashare_exploratory_findings_v1",
+  "protocol_version": 3,
+  "nature": "exploratory_finding_disclosure_and_admissibility_ruling",
+  "created_at": "2026-07-27",
+  "status": "frozen",
+  "status_note": "本文件记录一次**探索性**历史回测的结果, 并冻结它的可采信性裁定。不得在看到未来结果后修改任何 measured_facts 或放宽 admissibility 裁定。",
+  "why": "会话中修掉指数窗口缺陷后跑出的历史回测显示: 被冻结为主配置的 smart_regime 在两个窗口都跑输基准 38-41 个百分点, 而 event 单因子是唯一正收益。这份结果**不可**用来退役 smart_regime(理由见 admissibility), 但把它放着不写下来更危险: 下一个人翻到它, 要么误当结论用, 要么当噪声忽略。所以这里把'测到了什么'与'为什么还不能据此行动'一起冻结, 并预注册一个尚未运行的确认性预测, 让它从'可忽略的脚注'变成'可证伪的先验'。",
+  "binding": {
+    "does_not_modify": [
+      "ashare_strict_pit_decision_v1",
+      "strategy_retirement_v1",
+      "hypothesis_family_v1"
+    ],
+    "note": "本协议独立成文, 不修改上述任何已冻结协议的字段, 也不改变它们的 SHA。也**不**作为 hypothesis_family_v1 的成员——族规则要求 registered_at 不晚于 forward_start, 本回测是事后探索, 塞进去会污染 Holm 校正。"
+  },
+  "evidence_artifacts": [
+    {
+      "path": "reports/screener_ashare_20260727_060238_full.json",
+      "sha256": "b7545966bd3ce9b6b8c1797e1835b6a35022e1e4984fa4deec6ff20af3c12125",
+      "bytes": 3529,
+      "label": "run_A",
+      "requested_months": 24,
+      "window": [
+        "2024-07-22",
+        "2026-07-24"
+      ],
+      "signal_days": 97,
+      "universe_size": 4210,
+      "benchmark_return": 0.3227
+    },
+    {
+      "path": "reports/screener_ashare_20260727_062008_full.json",
+      "sha256": "c141de51e8bb6e968927005f977f9357350b212141fd2065893d20c1de072dc1",
+      "bytes": 3542,
+      "label": "run_B",
+      "requested_months": 48,
+      "window": [
+        "2024-01-29",
+        "2026-07-24"
+      ],
+      "actual_months_approx": 30,
+      "signal_days": 120,
+      "universe_size": 4210,
+      "benchmark_return": 0.4072,
+      "window_shortfall_note": "请求 48 个月却只得到约 30 个月, 正是本次修掉的 DEFAULT_INDEX_BARS=600 上限缺陷的现场。因此**尚不存在**经修复后的真正长窗口回测制品。"
+    },
+    {
+      "path": "reports/screener_ashare_20260727_133025_full.json",
+      "sha256": "4fcb4d2773229fff698805c56081aa7ffc2bafccea10c79040c0825202f8cfd7",
+      "bytes": 3771,
+      "label": "run_C",
+      "requested_months": 48,
+      "window": [
+        "2022-07-21",
+        "2026-07-24"
+      ],
+      "actual_months_approx": 48,
+      "signal_days": 194,
+      "universe_size": 4210,
+      "benchmark_return": 0.0975,
+      "note": "修复 DEFAULT_INDEX_BARS=600 上限后的首个真正长窗口制品；窗口 48.1 个月，194 个信号日。这同时是该修复在真实数据上的端到端验证：同样的 --months 48 在修复前只得到约 30 个月（见 run_B）。"
+    }
+  ],
+  "measured_facts": {
+    "note": "以下数字全部来自上述两份制品, 不是会话记忆转抄。measured_facts 与制品不一致时以制品为准, 评估器会报 drift。",
+    "total_return": {
+      "run_A": {
+        "combined": 0.0884,
+        "tech": -0.1283,
+        "event": 0.6672,
+        "smart": -0.0613,
+        "smart_regime": -0.0627
+      },
+      "run_B": {
+        "combined": -0.1733,
+        "tech": -0.1364,
+        "event": 0.2725,
+        "smart": -0.0076,
+        "smart_regime": -0.0052
+      },
+      "run_C": {
+        "combined": -0.5371,
+        "tech": -0.5992,
+        "event": 0.1045,
+        "smart": -0.1319,
+        "smart_regime": -0.1304
+      }
+    },
+    "sharpe": {
+      "run_A": {
+        "combined": 0.29,
+        "tech": -0.06,
+        "event": 0.94,
+        "smart": -0.49,
+        "smart_regime": -0.5
+      },
+      "run_B": {
+        "combined": -0.09,
+        "tech": -0.03,
+        "event": 0.46,
+        "smart": -0.04,
+        "smart_regime": -0.02
+      },
+      "run_C": {
+        "combined": -0.55,
+        "tech": -0.65,
+        "event": 0.23,
+        "smart": -0.77,
+        "smart_regime": -0.77
+      }
+    },
+    "excess_vs_benchmark_pp": {
+      "run_A": {
+        "event": 34.45,
+        "combined": -23.43,
+        "smart_regime": -38.54
+      },
+      "run_B": {
+        "event": -13.47,
+        "combined": -58.05,
+        "smart_regime": -41.24
+      },
+      "run_C": {
+        "event": 0.7,
+        "combined": -63.46,
+        "smart_regime": -22.79
+      }
+    },
+    "rank_ic_mean": {
+      "run_A": {
+        "combined": -0.006,
+        "tech": -0.013,
+        "event": 0.0159,
+        "smart": null,
+        "smart_regime": null
+      },
+      "run_B": {
+        "combined": -0.0327,
+        "tech": -0.0421,
+        "event": 0.0157,
+        "smart": null,
+        "smart_regime": null
+      },
+      "run_C": {
+        "combined": -0.0201,
+        "tech": -0.0269,
+        "event": 0.0193,
+        "smart": null,
+        "smart_regime": null
+      }
+    },
+    "rank_ic_n": {
+      "run_A": {
+        "combined": 97,
+        "tech": 97,
+        "event": 97,
+        "smart": 0,
+        "smart_regime": 0
+      },
+      "run_B": {
+        "combined": 120,
+        "tech": 120,
+        "event": 120,
+        "smart": 0,
+        "smart_regime": 0
+      },
+      "run_C": {
+        "combined": 194,
+        "tech": 194,
+        "event": 147,
+        "smart": 0,
+        "smart_regime": 0
+      }
+    },
+    "quintile_q5_minus_q1_pp": {
+      "run_A": 0.14,
+      "run_B": -0.26,
+      "run_C": -0.1
+    },
+    "selection_layer_effect": {
+      "note": "smart/smart_regime 与 event 共用排序键(原始 event 分), 因此两者收益之差隔离出的是**选择层**(入场过滤 SMART_MIN_EVENT+MA60、B2 单类上限、B3 每行业上限, smart_regime 另加 risk_off 闸门)的净效果。数字由制品的 configs.*.total_return 现成字段算出。",
+      "run_A": {
+        "event_total_return_pct": 66.72,
+        "smart_total_return_pct": -6.13,
+        "smart_minus_event_pp": -72.85,
+        "smart_regime_minus_smart_pp": -0.14
+      },
+      "run_B": {
+        "event_total_return_pct": 27.25,
+        "smart_total_return_pct": -0.76,
+        "smart_minus_event_pp": -28.01,
+        "smart_regime_minus_smart_pp": 0.24
+      },
+      "run_C": {
+        "event_total_return_pct": 10.45,
+        "smart_total_return_pct": -13.19,
+        "smart_minus_event_pp": -23.64,
+        "smart_regime_minus_smart_pp": 0.15
+      }
+    }
+  },
+  "findings": [
+    {
+      "id": "frozen_primary_underperforms_in_both_windows",
+      "statement": "被冻结为主配置的 smart_regime 在两个窗口的总收益均为负(-6.27% / -0.52%), 相对基准分别为 -38.5pp 与 -41.2pp。smart 与 smart_regime 数字几乎一致, 说明 regime 层几乎没有改变结果。",
+      "strength": "directionally_consistent_across_two_overlapping_windows",
+      "caveat": "两个窗口高度重叠(共享 2024-07 至 2026-07), 不是独立样本, 不构成两次独立确认。"
+    },
+    {
+      "id": "event_factor_is_the_only_positive_and_the_most_stable",
+      "statement": "event 单因子是唯一两窗皆正的配置(+66.7% / +27.3%), 且其 Rank IC 在两窗几乎相同(+0.0159 / +0.0157), 正率 0.66 / 0.65。",
+      "note": "这是本次结果里信号最强的一条。但它同样未预注册, 且 run_B 中 event 相对基准是 -13.5pp——绝对为正不等于战胜基准。"
+    },
+    {
+      "id": "frozen_primary_has_no_ic_evidence_at_all",
+      "statement": "smart 与 smart_regime 的 Rank IC 在两份制品里 n 均为 0, 即从未被计算。",
+      "why_it_matters": "这意味着关于该冻结配置的**因子层面**证据是**空白**, 不是负面。任何声称'它的 IC 为负'的说法都无据。缺口本身值得修: 主配置没有 IC 口径, 等于少了一个与收益口径独立的交叉检验。"
+    },
+    {
+      "id": "several_metrics_flip_sign_across_windows",
+      "statement": "combined 的总收益从 +8.8%(run_A) 翻到 -17.3%(run_B); 五分位 Q5-Q1 从 +0.14pp 翻到 -0.26pp。",
+      "why_it_matters": "同一套逻辑在两个重叠窗口上符号不稳, 本身就是'这些历史数字脆弱'的证据。它削弱的是**所有**配置的历史结论, 包括对 smart_regime 不利的那条。"
+    },
+    {
+      "id": "event_excess_collapses_over_the_long_window",
+      "added_in_version": 2,
+      "statement": "event 单因子的**超额**随窗口拉长而塌缩：+34.5pp(run_A, 24 月) → -13.5pp(run_B, 30 月) → +0.70pp(run_C, 48 月)。而它的 Rank IC 在三个窗口几乎不变(+0.0159 / +0.0157 / +0.0193, 正率 0.65-0.66)。",
+      "corrects": "event_factor_is_the_only_positive_and_the_most_stable",
+      "why_it_matters": "run_A 的 +66.7% 看着像很强的边际, 实际是窗口特定的。**稳定的弱 IC 不等于可交易的边际** —— 48 个月里同一配置只跑赢基准 0.7 个百分点。任何基于 run_A 把 event 提为主配置的想法, 到这里就应当打住。",
+      "coverage_caveat": "run_C 中 event 的 IC 只有 147 期而其它配置是 194 期 —— 事件表 hist_events 自 2023-07 才开始, 因此 48 个月里约 1/4 的期次没有事件数据。"
+    },
+    {
+      "id": "technical_and_combined_are_severely_negative_long_window",
+      "added_in_version": 2,
+      "statement": "48 个月窗口下 tech 总收益 -59.92%、combined -53.71%, 最大回撤分别 -63.00% / -65.41%, 远差于短窗表现。",
+      "why_it_matters": "技术因子在长窗口是主动有害的, 而 combined 把它与 event 混合后被拖垮。这为'为什么 smart 系列刻意压低换手'提供了背景, 但同样不构成任何晋级依据。"
+    },
+    {
+      "id": "frozen_primary_negative_in_all_three_windows",
+      "added_in_version": 2,
+      "statement": "smart_regime 的超额在三个窗口均为负: -38.5pp / -41.2pp / -22.8pp; Sharpe -0.50 / -0.02 / -0.77。",
+      "strength": "directionally_consistent_across_three_overlapping_windows",
+      "caveat": "三个窗口全部以 2026-07-24 结束且高度重叠, 共享同一段行情与同一份生存者偏差, 因此**不是**三次独立确认。方向一致性只提高先验, 不构成证据强度的三倍。"
+    },
+    {
+      "id": "selection_layer_subtracts_more_than_the_signal_provides",
+      "added_in_version": 3,
+      "statement": "同一排序键下, smart 相对 event 的净效果在三个窗口均为负: -72.85pp / -28.01pp / -23.64pp。",
+      "why_it_matters": "这把问题从'信号是负的'挪到了'建立在弱正信号之上的选择层减损大于信号所提供的'。两者的补救方向完全不同: 前者要换假设, 后者要查过滤与多样性约束的参数与顺序。在生产样本判定之前, 这只是先验, 不构成任何改动依据。",
+      "caveat": "event 自身也不稳: 48 个月窗口下它只跑赢基准 0.70pp(见 event_excess_collapses_over_the_long_window)。所以'去掉选择层就好了'并不成立。"
+    },
+    {
+      "id": "regime_gate_is_near_inert",
+      "added_in_version": 3,
+      "statement": "smart_regime 与 smart 的收益差在三个窗口分别为 -0.14pp / 0.24pp / 0.15pp（均不足 0.3pp）。",
+      "why_it_matters": "regime 闸门(risk_off 空仓)正是把冻结主配置 smart_regime 与普通 smart 区分开的那一层。三个窗口里它几乎不产生差异, 意味着'加了 regime 闸门'这件事在历史上没有可观测的保护作用。这不等于它无用(它要在真正的 risk_off 期才生效), 但也说明这三个窗口里没有足够的 risk_off 期来检验它。"
+    }
+  ],
+  "admissibility": {
+    "verdict": "inadmissible_as_retirement_trigger",
+    "under_protocol": "strategy_retirement_v1",
+    "reasons": [
+      "该协议的 two_way_negative_direction 要求**生产前向 outcome** 的 T+5 与 T+20 平均超额同为负; 实测 production_outcome_direction 为 null(评估时点 2026-07-27), 尚无任何生产 outcome。",
+      "该协议的 formal_gate_reject 要求样本充足; 实测独立信号日为 1 个, 阻塞门槛为 5, 目标 20, 截止 2026-12-31。",
+      "本回测未预注册: 假设是在看到数据之后形成的, 因此只具备**假设生成**效力, 不具备确认效力。",
+      "PIT 覆盖仅约 2.1%(全市场 PIT 快照只有 7 个日期), 生存者偏差方向为**高估**历史表现; 该偏差对所有配置同向, 但幅度未知, 因此不能用它来'解释掉'某一条结论。",
+      "strategy_retirement_v1 的 prohibited_on_retire 明确禁止'在同一冻结配置上换 TopN/成本/事件窗再测'来推动结论; 事后历史回测属于同类行为。"
+    ],
+    "what_it_IS_admissible_for": [
+      "作为公开记录的**先验**: 在生产样本积累期内, 不得声称'尚无任何不利证据'。",
+      "作为**工程缺口**的依据: smart_regime 缺 Rank IC 口径这件事可以直接修, 与策略判定无关。"
+    ]
+  },
+  "pre_registered_confirmatory_prediction": {
+    "registered_at": "2026-07-27",
+    "not_yet_run": true,
+    "rationale": "已经看过的数据无法追认为预注册。但它**隐含**一个尚未运行的确认性预测, 现在把它冻结下来, 就成了可证伪的先验。",
+    "prediction": "若 run_A/run_B 反映的是真实的负向 alpha, 则当 ashare_frozen_v1 按 strategy_retirement_v1 积满 20 个独立 T+5 信号日后, 生产 outcome 的 T+5 与 T+20 平均超额应当为负。",
+    "decision_mapping": {
+      "production_negative_both_horizons": "本探索性发现获得独立确认 -> 触发 strategy_retirement_v1.two_way_negative_direction 的 retire_candidate_review(仍需用户授权, 不自动执行)",
+      "production_positive_or_mixed": "本探索性发现被驳回 -> 归因为生存者偏差 / 窗口选择 / 重叠样本, 并在本协议留痕, **不得**据此再换配置重测",
+      "sample_never_reaches_20_by_deadline": "落入既有的 observation_timeout 分支(retire_or_fix_pipeline), 本预测不产生结论"
+    },
+    "prohibited": [
+      "不得在看到生产 outcome 后修改本预测的符号或口径",
+      "不得把 event 单因子提为主配置来'救活'——那是换假设, 必须新 protocol_id + 新 forward_start 的预注册",
+      "不得删除本文件或改写 measured_facts"
+    ]
+  },
+  "open_questions": [
+    {
+      "id": "no_verified_long_window_run_after_the_fix",
+      "status": "resolved_in_version_2",
+      "detail": "run_B 请求 48 个月只得到约 30 个月(窗口上限缺陷)。修复已合并, 但**尚未**产生一份经修复后的真正长窗口制品。补它是低成本动作(并行打分后单次约 4 分钟), 且能顺带端到端验证该修复在真实数据上的效果。",
+      "resolution": "run_C(screener_ashare_20260727_133025_full.json) 窗口 2022-07-21→2026-07-24 = 48.1 个月, 194 个信号日, 并行打分耗时 312s。窗口修复在真实数据上端到端生效。"
+    },
+    {
+      "id": "frozen_primary_lacks_rank_ic",
+      "status": "resolved_in_version_3_was_misdiagnosed",
+      "detail": "smart / smart_regime 的 Rank IC n=0。需查明是配置本身不产生可排序打分, 还是分析器对这两个配置未实现 IC 口径。属工程缺口, 与策略判定无关。",
+      "correction": "**这是我的误诊, 不是代码缺口。** 从源码核实: smart/smart_regime 的排序键就是原始 event 分(_pick 里 SmartCandidate(event_score=float(r[\"event\"])));它们额外加的是入场过滤、B2/B3 多样性约束与 risk_off 闸门, 那些改变的是**持有哪个子集**, 不改变打分对前向收益的横截面秩相关。所以独立 IC 不是缺失,而是按构造与 event 相同。",
+      "what_was_actually_fixed": "_factor_analytics 原先让这两个配置落到 _ic_stats([]) -> {\"n\": 0}, 读起来像'忘了实现'(我就是这么误判的)。现已改为输出 status=not_applicable_shares_ranking_key + shares_ranking_key_with=event + why, 并由 tests/test_ic_report_status.py 钉住(含一条从源码断言排序键的测试, smart 改用别的打分列时会红)。"
+    }
+  ],
+  "semantics": {
+    "automatic_action": false,
+    "requires_user_authorization": true,
+    "champion_promotion": false,
+    "order_entry": false,
+    "note": "本文件只记录与披露, 不改配置、不停任务、不晋级、不下单。"
+  },
+  "reporting": {
+    "read_only_command": "quantbox.cli exploratory-findings",
+    "note": "评估器只读本协议与被引用制品; 制品缺失或 SHA 不匹配一律 fail-closed 报告, 绝不用'没数据'推断任何方向。"
+  },
+  "amendments": [
+    {
+      "version": 2,
+      "at": "2026-07-27",
+      "what": "追加 run_C（修复后真正 48 个月的回测制品），并关闭对应未决问题。",
+      "why_legitimate": "本协议当日创建，尚无任何证据包或测试绑定其 SHA；且它本身就把'缺少修复后的长窗口制品'列为未决问题，run_C 正是该问题所指的运行。",
+      "discipline_preserved": [
+        "未改动 run_A / run_B 的任何 measured_fact",
+        "未放宽 admissibility 裁定（第三个窗口同向，裁定实际被加强）",
+        "未改写原有 event 结论的文字；改为追加一条更正其解读的新结论，保留'当时相信什么'的审计痕迹",
+        "未改动 pre_registered_confirmatory_prediction 的符号、口径或 not_yet_run"
+      ]
+    },
+    {
+      "version": 3,
+      "at": "2026-07-27",
+      "what": "更正 frozen_primary_lacks_rank_ic 的诊断(不是缺口, 是按构造不适用), 并追加两条从同一批已核验制品推出的新结论: smart 选择层的净减损、以及 regime 闸门近乎无效。未产生新的回测运行。",
+      "why_legitimate": "未改动任何既有 measured_fact 或 admissibility 裁定; 新增数字全部由 run_A/B/C 现成字段算出(smart 与 event 的 total_return 之差), 可从制品复算。被更正的未决问题原文保留, 只改 status 并追加 correction 字段。",
+      "discipline_preserved": [
+        "未新增回测运行, 无新制品",
+        "未放宽 admissibility 裁定",
+        "未改动 pre_registered_confirmatory_prediction",
+        "被更正的未决问题保留原 detail, 更正内容另起字段"
+      ]
+    }
+  ]
+}

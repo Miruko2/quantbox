@@ -1,0 +1,197 @@
+{
+  "protocol_version": 1,
+  "family_id": "crossasset-8w-reversal-basket-v1",
+  "look_id": "look_004",
+  "epoch_id": "cross_asset_v2",
+  "nature": "new_orthogonal_family_preregistration",
+  "created_at": "2026-07-12",
+  "created_before_viewing_family_returns": true,
+  "code_base_commit": "9627e6d51aec38e1e8f9c7518c06ec6d99df31b5",
+  "implementation_binding_rule": "实现完成后、首次历史运行前，必须提交独立 run manifest，填实 protocol file SHA256、protocol commit、implementation commit、data/universe/cost hashes 和唯一复现命令。缺任一项只允许 BLOCKED_PROTOCOL，不得运行。",
+
+  "economic_hypothesis": {
+    "mechanism": "中期价格过度反应与流动性供给补偿。对过去约两个月的截面输家做多、赢家做空，并跳过最近一周以避免与短期动量/微观结构反转混合；预期收益来自较长周期的过度反应回归，而不是 funding carry、basis、ATR 突破或 20 日动量延续。",
+    "direction": "cross_sectional_contrarian_long_losers_short_winners",
+    "primary_references": [
+      {
+        "title": "Cryptocurrency Momentum and Reversal",
+        "url": "https://doi.org/10.3905/jai.2023.1.189",
+        "prior_used": "短周期约 2-4 周偏动量，超过 1 个月后反转更显著；本协议选择单一 8 周形成期。"
+      },
+      {
+        "title": "Cryptocurrency Return Reversals",
+        "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4256709",
+        "prior_used": "crypto 截面反转在日/周/月调仓下存在，可能来自市场低效与流动性供给补偿。"
+      },
+      {
+        "title": "Trading volume and liquidity provision in cryptocurrency markets",
+        "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3239670",
+        "prior_used": "短期反转可解释为流动性供给收益，但在较不活跃资产更强；本系统不按事后收益或流动性分组挑赢家，只使用已冻结 PIT 流动性资格。"
+      }
+    ],
+    "most_likely_failure_modes": [
+      "OKX 高流动永续子集中的长期反转弱于论文使用的宽币池",
+      "taker 成本和 funding 吞噬周频价差",
+      "5x 下单腿尾部波动触发强平，导致整篮同步退出",
+      "当前 universe 由现存合约构建，survivorship_limited=true",
+      "有效独立篮子数虽达门槛，但 validation/holdout 时间跨度仍可能统计功效不足"
+    ]
+  },
+
+  "orthogonality_and_family_lock": {
+    "vs_look_002": "look_002 是 20 日形成/5 日持有的赢家延续；本家族是 56 日形成、跳过最近 7 日、输家反转，方向、经济机制和时间尺度均不同。不得引用 look_002 的任何结果选择本协议参数。",
+    "vs_legacy_1h_reversal": "旧 mean_reversion_swing/RSI/funding/basis 家族是 1h 信号和 2-3 日持有；本家族是 PIT 宽截面、8 周形成、周频原子篮子，不使用 RSI、ATR、funding/basis 排名。",
+    "vs_look_003": "look_003 用 funding 横截面拥挤排名；本家族只用已闭合价格收益形成排名，funding 仅作为持仓成本和数据可用闸。",
+    "family_scope": "所有 42-84 日形成期、0-14 日 skip、3-14 日持有、输家多/赢家空、截面长期反转的变体均归入本 family；失败后不得改窗口、skip、持有期、分位数、币池或止损复活。",
+    "single_primary_configuration": true
+  },
+
+  "data_and_universe_binding": {
+    "exchange": "OKX",
+    "instrument_type": "USDT perpetual swap",
+    "timeframe_source": "1h OHLCV resampled to UTC 1d OHLC",
+    "universe_snapshot": "reports/experiments/cross_asset/universe_snapshot_v46k.json",
+    "universe_snapshot_sha256": "24a215bfb648c820a5efd25e56bde30798866ac48cd71f450f4c2ea9bf6a42b8",
+    "universe_rule_version": "u3c2_v1_full_dimension_pit",
+    "symbols_source_hash": "4ca8858d703e46f4",
+    "data_fingerprint": "9a0e3c75d205",
+    "cost_snapshot_sha256": "4de13c394d9ff482b040a957af32aff189ea47d316ff31d7a9667e60ce7de54e",
+    "cost_files_count": 24,
+    "survivorship_limited": true,
+    "eligible_rule": "每个 signal_date 只使用 snapshot 当日 eligible；缺 snapshot、OHLCV、funding、cost 或持仓区间跨 funding gap 时整篮 fail-closed。",
+    "no_return_based_symbol_selection": true
+  },
+
+  "frozen_signal_semantics": {
+    "signal_timezone": "UTC",
+    "signal_schedule": "每周日 00:00 日线收盘后计算；下一根日线 open 入场",
+    "formation_days": 56,
+    "skip_recent_days": 7,
+    "formula": "formation_return[s,t] = close[s,t-7] / close[s,t-63] - 1",
+    "ranking": "在 signal_date 的 PIT eligible symbols 中按 formation_return 从低到高稳定排序；并列按 symbol 字母序",
+    "long_selection": "最低 20% 的过去输家",
+    "short_selection": "最高 20% 的过去赢家",
+    "n_per_side": "max(3, floor(n_eligible * 0.20))；若两侧合计超过可用币数则整期跳过",
+    "holding_days": 7,
+    "exit": "入场后第 7 根 UTC 日线 open 整篮退出；不在持有期内重复调仓",
+    "weighting": "多空两侧分别用过去 20 个已闭合日收益波动率的倒数归一；每侧权重和为 1",
+    "lookahead_rule": "signal t 只能读取不晚于 t 收盘的数据；entry 必须为 t 后第一根 open；缺 formation/vol 数据的币在当期排除，不做插值"
+  },
+
+  "frozen_execution_and_risk": {
+    "primary_leverage": 5,
+    "higher_leverage": "10x/20x 本家族当前 fail-closed；只有 5x 通过 research OOS、multiwindow、validation、holdout 且另行预注册保护止损/执行风险协议后才允许研究，不得自动线性放大。",
+    "cost_tiers_reported": ["1x", "2x", "3x"],
+    "primary_cost_tier": "2x",
+    "size_frac_per_side": 0.10,
+    "total_initial_margin": 0.20,
+    "stop_loss": "none；因此仅允许 5x，逐日 high/low 强平检查为硬门",
+    "liquidation_distance": "0.6 / leverage = 12% at 5x",
+    "liquidation_action": "任一腿首次触发时整篮同步退出；强平腿计 1% liquidation fee，其余腿按触发日 close 加单边退出成本；任一实际接受篮子强平即 REJECT_LIQUIDATION",
+    "funding": "按实际持仓区间 (entry_ts, exit_ts] 的官方 funding 结算；缺失或跨已知/检测空洞则整篮拒绝",
+    "portfolio_atomicity": "同一 signal_date 的所有腿整篮一次性 ACCEPT/REJECT；不得产生孤儿腿",
+    "compounding": "同一 exit_ts 的所有腿先聚合，再更新一次组合净值"
+  },
+
+  "frozen_time_splits": {
+    "fit": {
+      "start": "2021-09-01T00:00:00Z",
+      "end": "2022-06-30T23:59:59Z",
+      "use": "仅做数据/不变量检查；本协议没有可拟合阈值，不从 fit 选择参数"
+    },
+    "research_oos": {
+      "start": "2022-07-01T00:00:00Z",
+      "end": "2024-03-31T23:59:59Z",
+      "authorized_now": true
+    },
+    "validation": {
+      "start": "2024-04-01T00:00:00Z",
+      "end": "2024-12-31T23:59:59Z",
+      "authorized_now": false,
+      "rule": "仅 research OOS 全部硬门通过后，由用户另行确认一次性消费；不得用反馈调参"
+    },
+    "holdout": {
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2025-09-07T16:00:00Z",
+      "authorized_now": false,
+      "label_end_rule": "最后一个篮子的实际 exit_ts 必须 <= holdout.end；跨界信号不得进入",
+      "rule": "家族级一次性；失败永久关闭；通过才可写 crypto champion"
+    },
+    "funding_gap_embargo": {
+      "start": "2025-09-07T16:00:00Z",
+      "end": "2026-04-07T08:00:00Z",
+      "rule": "任何重叠篮子均 fail-closed，不属于 validation 或 holdout"
+    },
+    "post_gap_forward_reserve": {
+      "start": "2026-04-15T00:00:00Z",
+      "end": "2026-07-11T23:59:59Z",
+      "authorized_now": false,
+      "rule": "保留作未来一次性前向复核，不得在本轮查看"
+    }
+  },
+
+  "research_oos_gates": {
+    "count_unit": "独立 signal_date/篮子；legs 只另报，绝不当独立样本",
+    "independent_baskets_min": 60,
+    "legs_reported_separately": true,
+    "primary_5x_2x": [
+      "scaled_total_return_compounded > 0",
+      "daily portfolio Sharpe > 0",
+      "max_drawdown <= 0.25",
+      "n_independent_baskets >= 60",
+      "n_liquidation_events == 0",
+      "no data/protocol/invariant failure"
+    ],
+    "multiwindow": {
+      "scope": "仅 research_oos，按时间等分为 6 个不重叠窗口，不重新拟合",
+      "n_windows": 6,
+      "min_independent_baskets_per_window": 10,
+      "pass": "至少 4/6 窗正收益、至少 4/6 窗 Sharpe>0、窗口收益中位数>0、所有窗合计 0 强平"
+    },
+    "pass_verdict": "NEEDS_VALIDATION_USER_CONFIRMATION",
+    "fail_verdict": "REJECT_FAMILY",
+    "invalid_verdicts": ["BLOCKED_PROTOCOL", "BLOCKED_DATA", "INVALIDATED_DATA", "INVALIDATED_ENGINE"],
+    "no_parameter_neighborhood_before_pass": true
+  },
+
+  "forbidden_after_any_result": [
+    "修改 formation_days=56",
+    "修改 skip_recent_days=7",
+    "修改 holding_days=7 或周日信号锚点",
+    "修改 long/short 方向或 20% 分位规则",
+    "按收益删除币、改变 PIT universe 或只保留赢家时期",
+    "加入 RSI/ATR/funding/basis/OI 条件包装为同一家族修复",
+    "修改成本档、5x 风险规则或收益门槛以求通过",
+    "查看 validation、holdout 或 post-gap reserve 后回改协议",
+    "用 10x/20x 线性放大 5x 结果"
+  ],
+
+  "deterministic_runner_contract": {
+    "module": "quantbox.research.long_horizon_reversal",
+    "required_command": ".venv\\Scripts\\python.exe -m quantbox.research.long_horizon_reversal --stage research-oos --manifest quantbox/research/protocols/crossasset_8w_reversal_basket_v1_run_manifest.json --output reports/experiments/cross_asset/reversal_look004_research_oos.json",
+    "runner_must_refuse": ["validation", "holdout", "post-gap-forward"],
+    "output_must_include": [
+      "protocol_sha256",
+      "protocol_commit",
+      "implementation_commit",
+      "data_fingerprint",
+      "universe_snapshot_sha256",
+      "cost_snapshot_sha256",
+      "split_start_end",
+      "n_independent_baskets",
+      "n_legs",
+      "5x cost tiers",
+      "multiwindow all windows",
+      "liquidation events",
+      "verdict"
+    ]
+  },
+
+  "budget_binding": {
+    "budget_before": 10,
+    "budget_after_historical_run": 9,
+    "protocol_creation_does_not_consume": true,
+    "first_research_oos_run_consumes_once": true,
+    "append_only_ledger": "reports/experiments/crypto_look_ledger.jsonl"
+  }
+}

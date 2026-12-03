@@ -1,0 +1,36 @@
+[Unit]
+Description=Quantbox resident OKX BTC/ETH public execution microstructure collector
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Public bbo-tbt/books5/trades only: no API key, account access or orders.
+# Output is a five-second execution summary, not a full tick tape.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data okx-micro-watch --symbols BTC/USDT,ETH/USDT --bucket-seconds 5
+Restart=on-failure
+RestartSec=30
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+# 2026-08-24 Windows probe: 32.8 MiB baseline/peak for BTC+ETH at 3,407
+# source events per 30.46s. Keep a visible pressure threshold and a hard ceiling.
+MemoryHigh=64M
+MemoryMax=96M
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+[Unit]
+Description=Quantbox weekly trading calendar refresh schedule (Sun 03:00 Asia/Shanghai)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# Sunday 02:45, outside trading hours and outside every collection window.
+#
+# The margin against quantbox-data-contract.timer (Sun 03:20) is computed, not asserted:
+# latest possible start = 02:45 + RandomizedDelaySec(2min) + AccuracySec(1min) = 02:48,
+# which leaves >30 minutes of runway before 03:20 for a networked fetch. The earlier
+# 03:00 + 10min + 5min could start as late as 03:15 and then still be fetching at 03:20,
+# so claiming "no overlap" there was wrong. A test recomputes this arithmetic.
+OnCalendar=Sun *-*-* 02:45:00 Asia/Shanghai
+# A missed weekly refresh must run after the host returns. Snapshots are append-only, so a
+# catch-up refresh adds a new version and never rewrites history.
+Persistent=true
+RandomizedDelaySec=2min
+AccuracySec=1min
+Unit=quantbox-trading-calendar.service
+
+[Install]
+WantedBy=timers.target

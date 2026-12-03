@@ -1,0 +1,37 @@
+[Unit]
+Description=Quantbox daily OKX rubik OI collection (sliding-retention salvage)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+# rubik OI retention measured 2026-08-17: 1D~180d / 1H~30d / 5m~2d, and OKX keeps
+# NO archive - a missed run is permanent data loss (hence Persistent=true on the
+# timer). Exit 2 means at least one ccy/period failed; that must stay red, so
+# there is deliberately NO SuccessExitStatus rewriting here.
+#
+# The ccy list is hardcoded on purpose: a universe change must pass through unit /
+# trusted-bundle review instead of silently following a code constant.
+# 2026-08-18 (batch-1 pool expansion, audit doc S7): 24 -> 35 ccys. The list is
+# deliberately WIDER than the 29-symbol AUDIT_PASSED_SYMBOLS - it also covers the 6
+# downloaded-but-not-admitted symbols (ATOM DYDX GALA MASK PEOPLE TRX, held back by
+# the liquidity floor pending a per-symbol slippage model). Reason: OI is a sliding
+# window with no archive, so not collecting a ccy today is an irreversible decision,
+# while collecting one that never gets admitted costs ~2 requests/day. The asymmetry
+# is one-sided. All 35 verified working against the rubik endpoint on 2026-08-18.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data oi-update --ccys AAVE,ADA,ARB,ATOM,AVAX,BCH,BNB,BTC,CRV,DOGE,DOT,DYDX,ETC,ETH,FIL,GALA,HMSTR,HYPE,KAITO,LINK,LTC,MASK,NEAR,PARTI,PEOPLE,PEPE,SHIB,SOL,SUI,TRX,UNI,VIRTUAL,WLD,XLM,XRP --periods 1D,1H --sleep 0.25
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Writes data/crypto_perp/okx/rubik_oi/<CCY>/{oi_1D.parquet,oi_1H.parquet,
+# provenance.json} through the release's data symlink.
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-oi-collect.timer only.

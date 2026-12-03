@@ -1,0 +1,9 @@
+{
+  "kind": "v2_global_trial_ledger_anchor",
+  "n_entries": 35,
+  "tip": "3fb24008a7268ce14e66a5314707ec531712c3b931e050e6596c2f5e53c15c0e",
+  "genesis": "e51421f839c331d16a9ca0f47d8dd6ec370d576ad56e7c918e640021eef9debe",
+  "sealed_at": "2026-08-22T05:36:27+00:00",
+  "ledger_relpath": "reports/v2_global_trial_ledger.json",
+  "note": "Committed anchor for the global trial ledger (reports/ is gitignored). COMMIT THIS FILE - it is the only witness that survives losing reports/. Verify a restored ledger with quantbox.research.v2_ledger_integrity.verify_ledger_integrity(...). The anchor may lag the ledger; it must never contradict it."
+}

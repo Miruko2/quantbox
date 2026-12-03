@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "protocol_version": "crypto_radar_forward_v1",
+  "source_radar_version": "crypto_radar_v1",
+  "source_radar_config_sha256": "93798de12aae3caed64125d37dd450da859863366d2940abf75b3d88432a5e1d",
+  "eligible_states": ["starting", "watch"],
+  "horizons_hours": [1, 4, 24, 72],
+  "entry_rule": "next_bar_open_after_signal_close",
+  "exit_rule": "horizon_bar_close",
+  "bar_timeframe": "1h",
+  "data_grace_hours": 2,
+  "max_gap_minutes": 90,
+  "starting_episode_cooldown_hours": 12,
+  "cost_model": {
+    "fee_bps_per_side": 5.0,
+    "slippage_bps_per_side": 3.0,
+    "spread_bps_per_side": 2.0,
+    "round_trip_bps": 20.0,
+    "provenance": "frozen_protocol_v1"
+  },
+  "regime": {
+    "btc_trend_threshold_24h": 0.02,
+    "btc_high_range_24h": 0.08,
+    "funding_crowded_abs": 0.001
+  },
+  "refresh": {
+    "max_public_calls": 32,
+    "max_retries": 1,
+    "retry_backoff_seconds": 0.5,
+    "timeout_ms": 15000,
+    "fetch_bars": 200
+  },
+  "maturity": {
+    "pipeline_health_hours": 48,
+    "preliminary_min_calendar_days": 7,
+    "preliminary_min_starting_episodes": 10,
+    "formal_min_calendar_days": 30,
+    "formal_min_starting_episodes": 30,
+    "preferred_min_calendar_days": 60,
+    "preferred_min_starting_episodes": 60
+  },
+  "semantics": {
+    "observation_only": true,
+    "automatic_parameter_search": false,
+    "champion_promotion": false,
+    "account_access": false,
+    "order_entry": false
+  }
+}

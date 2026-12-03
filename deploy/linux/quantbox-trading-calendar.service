@@ -1,0 +1,35 @@
+[Unit]
+Description=Quantbox weekly A-share trading calendar refresh (baostock; the only networked calendar step)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# This is the ONLY step allowed to reach the network for calendar data. The daily
+# maintenance chain and the A3 adjudication read local immutable snapshots only.
+# Snapshots are append-only (the file
+# name carries a UTC version stamp) and a refresh never overwrites an existing one, so a
+# failed or degraded refresh leaves the previously verified snapshot in charge.
+#
+# Why it must be its own timer rather than a step inside corpus-maintenance: a weekly
+# networked fetch has a completely different failure mode (upstream outage) from the daily
+# offline reconcile-then-check chain. Folding it in would make an upstream hiccup look
+# like a corpus gap.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli trading-calendar refresh --start 2026-01-01 --end 2026-12-31
+# Exit 2 = refresh failed. That is NOT masked: the previously verified snapshot keeps
+# working, but a calendar that silently stops being refreshed would eventually stop
+# covering the requested range and then fail-close the formal gate at the worst moment.
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-trading-calendar.timer only.

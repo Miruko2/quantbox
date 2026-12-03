@@ -1,0 +1,32 @@
+[Unit]
+Description=Quantbox loopback dashboard (read-only, public-data only)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# This host publishes canonical closed data but never imports a snapshot into
+# itself, so /api/public-data-status must report server context and mark the
+# local-import field not_applicable instead of a misleading "not imported".
+Environment=QUANTBOX_NODE_ROLE=server
+# Loopback only: never bind 0.0.0.0. Access from outside is via SSH tunnel.
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli dashboard --host 127.0.0.1 --port 8321
+Restart=on-failure
+RestartSec=10
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/opt/quantbox/data /opt/quantbox/logs /opt/quantbox/reports /opt/quantbox/ashare_holdings.json
+
+[Install]
+WantedBy=multi-user.target

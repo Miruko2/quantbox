@@ -1,0 +1,38 @@
+{
+  "schema_version": 3,
+  "protocol_version": "crypto_taker_admission_v3",
+  "eligible_inst_ids": ["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
+  "execution": {
+    "entry_mode": "taker_market_or_ioc",
+    "maker_allowed": false,
+    "quote_ttl_seconds": 15,
+    "channel_silent_after_seconds": 60,
+    "lookback_minutes": 60,
+    "min_depth_samples": 60,
+    "min_depth_coverage": 0.9,
+    "exit_impact_quantile": 0.95,
+    "stress_impact_quantile": 0.95,
+    "min_notional_usdt": 10.0,
+    "max_shadow_notional_usdt": 1000.0
+  },
+  "metadata": {
+    "instrument_max_age_hours": 48,
+    "funding_regime_max_age_hours": 26
+  },
+  "cost": {
+    "taker_fee_floor_bps_per_side": 5.0,
+    "funding_observation_multiplier": 2.0,
+    "funding_floor_bps_per_settlement": 1.0,
+    "safety_buffer_bps": 5.0,
+    "min_edge_over_cost_ratio": 3.0,
+    "min_net_edge_bps": 0.0,
+    "min_stress_net_edge_bps": 0.0
+  },
+  "semantics": {
+    "observation_only": true,
+    "account_access": false,
+    "order_entry": false,
+    "live_order_allowed": false,
+    "maker_allowed": false
+  }
+}

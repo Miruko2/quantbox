@@ -1,0 +1,15 @@
+[Unit]
+Description=Quantbox daily OKX funding/basis incremental refresh schedule (UTC 00:05)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# 00:05 UTC: before oi-collect (00:20), rubik-stats (00:30) and market-brief
+# (00:50), so the brief sees last night's funding/basis increment.
+# Persistent=true: a missed calendar night still catch-up-refreshes on boot
+# (recoverable data; the brief would otherwise keep photographing rust).
+OnCalendar=*-*-* 00:05:00 UTC
+Persistent=true
+Unit=quantbox-perp-refresh.service
+
+[Install]
+WantedBy=timers.target

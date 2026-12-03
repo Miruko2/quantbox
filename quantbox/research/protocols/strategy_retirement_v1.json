@@ -1,0 +1,86 @@
+{
+  "protocol_id": "strategy_retirement_v1",
+  "protocol_version": 1,
+  "nature": "pre_registered_retirement_criteria",
+  "created_at": "2026-07-25",
+  "created_by": "pre-registration (before any A2 minimum-window result was produced)",
+  "status": "frozen",
+  "status_note": "退役条件与晋级门一样必须事前冻结。不得在看到结果后放宽或删除任何一条。",
+
+  "why": "既有协议只冻结了晋级门，没有冻结退役门。结果是'继续观察'永远是最安全也最容易选的答案，工程时间会无限期花在维护观测管道上。这份协议把'什么时候承认这个假设死了'写在事前。",
+
+  "binding": {
+    "ashare": "ashare_strict_pit_decision_v1 (frozen smart_regime screener v1)",
+    "crypto": "crypto_radar_forward_analysis_v1 over crypto_radar_v1 frozen radar",
+    "note": "本协议独立成文，不修改上述任何已冻结协议的字段，也不改变它们的 SHA。"
+  },
+
+  "semantics": {
+    "automatic_action": false,
+    "requires_user_authorization": true,
+    "auto_parameter_search_on_retire": false,
+    "note": "评估器只报告 status/reason，永不自动停任务、删数据、改配置或晋级。退役由用户执行。"
+  },
+
+  "ashare_frozen_v1": {
+    "criteria": [
+      {
+        "id": "formal_gate_reject",
+        "trigger": "样本充足时 ashare_strict_pit_decision_v1 的 formal_gate_two_complete_months 任一门失败 (outcome=reject_frozen_v1)",
+        "action": "retire_frozen_v1",
+        "consequence": "停止扩展 as_of、停止把每日观察当调参输入、归档全部证据包；新假设必须新 protocol_id"
+      },
+      {
+        "id": "observation_timeout",
+        "trigger": "到 2026-12-31 仍未取得 20 个完整 T+5 独立信号日",
+        "action": "retire_or_fix_pipeline",
+        "consequence": "这不是策略被拒，而是数据管道没能按预期积累样本；必须在'修管道'和'退役'之间做出显式选择，不允许默认继续采集"
+      },
+      {
+        "id": "two_way_negative_direction",
+        "trigger": "20 日方向检查为 descriptive_negative_direction，且生产 outcome 的 T+5 与 T+20 平均超额同为负",
+        "action": "retire_candidate_review",
+        "consequence": "两个独立口径同向为负时必须由用户复核是否提前退役；不得靠调权重寻找解释"
+      }
+    ],
+    "prohibited_on_retire": [
+      "不得在同一冻结配置上换 TopN/成本/事件窗再测",
+      "不得把 secondary 配置提为主配置来'救活'v1",
+      "不得删除或改写既有审计与证据包"
+    ]
+  },
+
+  "crypto_radar_v1": {
+    "criteria": [
+      {
+        "id": "ready_but_pass_not_met",
+        "trigger": "crypto_radar_forward_analysis_v1 在 readiness 全部满足后给出 decision=reject_not_demonstrated (status=ready_reject)",
+        "action": "retire_frozen_v1",
+        "consequence": "冻结 v1 雷达退役；停止把它当候选，实时管道可继续采集但只作数据资产"
+      },
+      {
+        "id": "observation_timeout",
+        "trigger": "自首个 forward 事件起 180 个自然日仍未达到 readiness (30日/30 starts/30 成熟 T+24/20 clusters)",
+        "action": "retire_or_fix_pipeline",
+        "consequence": "信号稀疏到无法在合理时间内判定，等于这个 universe/阈值组合不可检验；必须显式选择修管道或退役"
+      }
+    ],
+    "prohibited_on_retire": [
+      "不得在同一 population 上重测",
+      "不得改 horizon / 阈值 / universe 后声称是同一假设的延续",
+      "新假设必须新 analysis_version + 新 forward config SHA"
+    ]
+  },
+
+  "reporting": {
+    "read_only_command": "quantbox.cli retirement-status",
+    "statuses": [
+      "insufficient_data",
+      "active_observation",
+      "retire_recommended",
+      "retire_or_fix_pipeline",
+      "retire_candidate_review"
+    ],
+    "note": "评估器只读既有审计/分析制品；缺制品固定报 insufficient_data，绝不用'没数据'推断任何方向。"
+  }
+}

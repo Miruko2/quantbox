@@ -1,0 +1,23 @@
+{
+  "schema_version": 3,
+  "protocol_version": "crypto_taker_shadow_v3",
+  "eligible_inst_ids": ["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
+  "execution_evidence": {
+    "minimum_complete_utc_days": 90,
+    "sampling_interval_ms": 5000,
+    "minimum_executable_bucket_coverage": 0.95,
+    "edge_tolerance_intervals": 2,
+    "maximum_gap_intervals": 5
+  },
+  "semantics": {
+    "observation_only": true,
+    "public_market_data_only": true,
+    "account_access": false,
+    "demo_account_access": false,
+    "order_entry": false,
+    "live_order_allowed": false,
+    "maker_allowed": false,
+    "alpha_validated": false,
+    "promotion_allowed": false
+  }
+}

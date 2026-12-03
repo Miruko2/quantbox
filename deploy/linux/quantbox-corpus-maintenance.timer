@@ -1,0 +1,33 @@
+[Unit]
+Description=Quantbox corpus maintenance schedule (06:35 Mon-Sat, 17:30 Mon-Fri, Asia/Shanghai)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+
+[Timer]
+# 08:45 Mon..Sat - the formal check. corpus_gap_monitor treats a trading day as overdue
+# only after the next CALENDAR day 08:40 (the preopen_recovery completion grace), so
+# 08:45 is the first moment an overdue verdict is meaningful. Saturday is included on
+# purpose: a Friday trading day is due Saturday 08:40, and waiting for Monday would burn
+# two days of reaction time.
+#
+# Was 06:35 until 2026-08-22, when the morning recovery grew from one attempt (06:10) to
+# three (06:10 / 07:10 / 08:10) after 2026-08-13's PIT was lost. Checking at 06:35 would
+# now declare a day overdue while 07:10 and 08:10 are still going to try it - a false red
+# that teaches people to ignore the real one. The tests compute this ordering from
+# RECOVERY_DEADLINE and the trigger timer instead of trusting this comment.
+OnCalendar=Mon..Sat *-*-* 08:45:00 Asia/Shanghai
+# 17:30 Mon..Fri - an early state record after the 15:40/16:10/16:40/17:10 collection
+# windows. At this point the same day is still legitimately `pending_recovery`, so this
+# run is expected to exit 0 with pending days; it exists so that a bad collection day is
+# visible the same evening instead of the next morning.
+OnCalendar=Mon..Fri *-*-* 17:30:00 Asia/Shanghai
+# A missed run must still reconcile and produce its report: the ledger is append-only and
+# reconciliation is idempotent, so catching up is always safe and never double-registers.
+Persistent=true
+# Small jitter so this never lands exactly on another timer's edge. Kept well under the
+# 5-minute margin between due_at (06:30) and the 06:35 check.
+RandomizedDelaySec=90s
+AccuracySec=30s
+Unit=quantbox-corpus-maintenance.service
+
+[Install]
+WantedBy=timers.target

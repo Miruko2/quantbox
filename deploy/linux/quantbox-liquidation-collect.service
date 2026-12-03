@@ -1,0 +1,36 @@
+[Unit]
+Description=Quantbox hourly OKX public liquidation-order collection (23h sliding window)
+Documentation=file:///opt/quantbox/current/deploy/linux/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=quantbox
+Group=quantbox
+WorkingDirectory=/opt/quantbox/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Retention measured 2026-08-18: public/liquidation-orders keeps ~23 hours, NOT
+# the 90-day window third-party docs advertised, and OKX publishes no archive.
+# A missed day is permanent data loss (hence hourly + Persistent=true on the
+# timer). Exit 2 means at least one family failed; that must stay red, so there
+# is deliberately NO SuccessExitStatus rewriting here.
+#
+# Universe is all-live (instruments?instType=SWAP, state=live), not a hardcoded
+# 35-ccy list. Reason: a newly listed SWAP's first 23h is the only salvage
+# chance - a unit-frozen list that lags listings is itself permanent loss.
+# That is the opposite of rubik OI (180d window, hardcoded list is safe).
+ExecStart=/opt/quantbox/current/.venv/bin/python -m quantbox.cli perp-data liquidation-update --families all-live --sleep 0.2
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Writes data/crypto_perp/okx/liquidations/<FAMILY>/{liq_orders.parquet,
+# provenance.json} through the release's data symlink.
+ReadWritePaths=/opt/quantbox/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# No [Install]: driven by quantbox-liquidation-collect.timer only.

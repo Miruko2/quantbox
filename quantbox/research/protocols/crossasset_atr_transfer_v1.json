@@ -1,0 +1,153 @@
+{
+  "protocol_version": 1,
+  "family_id": "crossasset-atr-trailing-transfer-v1",
+  "nature": "transfer_diagnostic_only",
+  "nature_note": "已在BTC发现的小样本线索(n=5<30)，只做跨资产可迁移性诊断，不是全新独立alpha，不跑validation/holdout。",
+  "parent_family_on_btc": "atr_trailing (v42轮74硬化口径下OOS n=5<30 REJECT; 5x复利+0.91%/10x复利+1.72%; 20x fit段动态止损超安全上限fail-closed)",
+  "created_at": "2026-07-12",
+  "created_by": "X1 pre-registration (before viewing any ETH/SOL result)",
+
+  "instruments": {
+    "exchange": "OKX",
+    "symbols": ["BTC/USDT", "ETH/USDT", "SOL/USDT"],
+    "instrument_type": "perpetual_swap",
+    "timeframe": "1h",
+    "direction": "long_short_symmetric",
+    "direction_note": "breakout_up -> long(+1); breakout_dn -> short(-1); 多空对称，不挑方向。"
+  },
+
+  "frozen_signal_semantics": {
+    "source_file": "quantbox/research/swing_signals.py::atr_trailing_compute + atr_trailing_freeze_params",
+    "breakout_window": 720,
+    "breakout_min_periods": 180,
+    "breakout_definition": "close > rolling_max(close, 720).shift(1) for up; close < rolling_min(close, 720).shift(1) for down. 用close比较非high/low; shift(1)排除当根bar无前视.",
+    "atr_window": 336,
+    "atr_pct_definition": "(ATR_336 / close).fillna(median_atr_pct_from_fit_segment)",
+    "atr_stop_mult": 1.5,
+    "stop_distance_formula": "min(atr_pct_at_entry_bar * 1.5, 0.06)",
+    "stop_distance_hard_cap": 0.06,
+    "take_profit_distance_formula": "stop_distance * 10.0",
+    "take_profit_hard_cap": 0.6,
+    "cooldown_bars": 48,
+    "dedup_logic": "方向变化去重(连续同向不重入) + 48bar冷却(冷却期内反向信号也被屏蔽). 见 signals_to_entries.",
+    "trailing_stop_truth": "ABSENT. 名字叫atr_trailing但当前回测没有逐bar棘轮式移动stop. stop在entry时算一次, 写入stop_distance列, 整个持仓期固定不变. 若要实现真正trailing stop必须作为新正交家族另写协议占一个look, 不能改名冒充.",
+    "max_hold_bars": 72,
+    "max_hold_bars_source": "SwingConfig dataclass default (swing_backtest.py), 不在信号文件里."
+  },
+
+  "frozen_backtest_semantics": {
+    "source_file": "quantbox/research/swing_backtest.py",
+    "entry_timing": "signal on bar[t] close -> entry on bar[t+1] open. entry_price = ohlcv.open[entry_idx+1].",
+    "exit_priority": "每根bar顺序: (1) gap-through stop: 若open已穿止损按open成交reason=stop_gap; (2) 同bar stop&tp都触发: stop优先(reason=stop, 悲观假设); (3) 仅stop: 按stop_price成交; (4) 仅tp: 按tp_price成交; (5) max_hold到期: 按close成交.",
+    "leverage_model": {
+      "exposure_mult": "leverage * size_frac",
+      "size_frac_default": 0.10,
+      "liq_distance": "0.6 / max(leverage, 1.0)",
+      "stop_distance_cap": "liq_distance * 0.5",
+      "stop_safety_gate": "每笔stop_distance必须 0 < sd <= stop_distance_cap, 否则UnsafeStopError fail-closed, 该杠杆档整批拒绝."
+    },
+    "funding_cost": {
+      "rule": "只对持仓期间真实存在的结算时间戳逐条累加, 区间(open_ts, exit_ts] 半开. funding_pnl = sum(side * (-rate)). 不再没跨结算也补算一期.",
+      "gap_handling": "触及已知funding空洞的笔 fail-closed 跳过(不计入, 单独上报skipped_funding_gap_signals). 价格K线不因资金费空洞被整段删除.",
+      "known_gap_btc": {"after": "2025-09-07 16:00:00", "before": "2026-04-07 08:00:00", "hours": 5080, "reason": "okx_cdn_swaprate_stopped_publishing_2025-09-07"}
+    },
+    "single_position_per_symbol": "同币只允许一笔仓位, 重叠信号按entry_bar稳定排序取首笔, 其余skipped_overlap.",
+    "equity_curve": "closed_trade_equity_curve: 按exit_ts排序, equity *= (1+ret) 复利; equity<=0封顶0且后续恒0.",
+    "sharpe": "n<3返回None; n<10不年化返回raw mean/std; n>=10年化 raw*sqrt(3*365)≈33.1.",
+    "verdict_leverage_gate": "needs_validation当且仅当: n_trades>=min_trades AND not ruined AND scaled_total_return_compounded>0 AND scaled_sharpe>0."
+  },
+
+  "cost_and_leverage_reporting": {
+    "cost_source": "各币独立 costs.json (round_trip_taker_cost_bps_ex_funding + funding_multiplier per tier)",
+    "cost_tiers_reported": ["1x", "2x", "3x"],
+    "primary_verdict_tier": "2x",
+    "primary_verdict_note": "主判据用2x-cost压力; 同时报告1x/2x/3x三档, 禁止挑最好档.",
+    "leverage_tiers": [5, 10, 20],
+    "leverage_independence": "每档独立判定. 某档stop不安全只拒绝该档, 不把不安全交易算进去, 也不能因20x失败否定已独立通过的5x.",
+    "user_preference": "用户偏好: crypto只用5-20x杠杆, 多空都行. 低于5x或高于20x不在本协议范围.",
+    "leverage_20x_risk_packaging_note": "20x若要用强平距离约束的风险包装, 必须在本预注册文件先写死; 当前已写死 liq_distance=0.6/20=0.03, stop_distance_cap=0.015. 不能看收益后再裁止损."
+  },
+
+  "portfolio_constraints": {
+    "margin_cap_per_symbol": 0.03,
+    "max_concurrent_positions": 3,
+    "total_margin_cap": 0.10,
+    "compounding_rule": "按全局时间排序复利, 不能把三条独立曲线简单相加.",
+    "position_rejection_order": "三币同时发信号总保证金超10%时, 按预注册确定性顺序拒绝(与未来收益无关): symbol字母序 BTC<ETH<SOL, 同symbol不重叠故无内部冲突."
+  },
+
+  "data_integrity_rules": {
+    "listing_date_handling": "SOL若2021年未上市, 必须从OKX可审计instrument/listing信息确定真实上市时间, 把上市前不存在与上市后缺失分开. 上市暖机不足720bar不得交易.",
+    "no_interpolation": "数据空洞/上市前历史/重复时间戳/未知funding均fail-closed, 不插值, 不用其他交易所数据补OKX真值.",
+    "funding_gap_registration": "ETH/SOL任一funding>24h空洞先核对官方CDN/API/本地ZIP, 只有确认官方发布空洞才用 perp-data register-funding-gap 登记. 禁止复制BTC空洞时间, 禁止猜原因, 禁止用预测funding/mark-index反推/其他交易所funding补洞."
+  },
+
+  "x4_transfer_diagnostic_gates": {
+    "run_count": 1,
+    "run_count_note": "对X1冻结配置只运行一次. 结果写入append-only look ledger. 不能重跑, 不能改参数后重跑.",
+    "per_leverage_independent_verdict": true,
+    "eligible_leverages_options": ["[5]", "[5,10]", "[5,10,20]"],
+    "sample_gate": {
+      "total_closed_trades_min": 60,
+      "per_symbol_min": 15,
+      "report_separately": "跳过空洞/资金不足/不安全stop的数量单独上报, 不混入可核算闭合交易."
+    },
+    "primary_gates_2x": [
+      "三币合计可核算闭合交易>=60 且每币>=15",
+      "2x-cost下组合复利收益>0",
+      "组合Sharpe>0",
+      "三币中至少2币复利收益>0",
+      "三币收益中位数>0"
+    ],
+    "worst_symbol_gate": {
+      "5x_min_return": -0.10,
+      "note": "最差单币不能只靠另一个币大盈利掩盖. 5x最差单币复利收益不得低于-10%. 10x/20x风险门槛按杠杆预注册, 不能事后放宽."
+    },
+    "max_drawdown_gate": {
+      "5x_max_mdd": 0.15,
+      "10x_max_mdd": 0.25,
+      "20x_max_mdd": 0.40,
+      "ruin_rule": "净值不得归零; 任何交易不得突破stop安全上限."
+    },
+    "stress_3x_note": "3x-cost可为负但不得净值归零或出现单一交易决定全部利润; 必须报告利润集中度、最大赢家占总利润比例.",
+    "result_binding": "结果必须绑定X1 config hash、X2组合数据指纹和look编号; 缺一项即无效.",
+    "pass_verdict": "needs_statistical_stress (还不是候选, 更不是可交易策略, 必须先过X6统计压力)",
+    "fail_verdict": "REJECT_TRANSFER -> ATR家族到此永久关闭, 不能改720/336/1.5、删币、换时间段后复活. 不得运行validation/holdout."
+  },
+
+  "forbidden_modifications_after_viewing_results": [
+    "改breakout_window 720",
+    "改atr_window 336",
+    "改atr_stop_mult 1.5",
+    "改stop_distance硬上限0.06",
+    "改take_profit倍数10",
+    "改max_hold_bars 72",
+    "改cooldown 48",
+    "改方向(删short或删long)",
+    "删亏损币",
+    "换时间段/窗口",
+    "看ETH/SOL结果后改任何冻结参数"
+  ],
+
+  "btc_data_fingerprint_at_prereg": {
+    "data_hash": "6800e60eaf60",
+    "perpetual_files": 9,
+    "perpetual_bytes": 7842186,
+    "ohlcv_rows": 48423,
+    "ohlcv_start": "2021-01-01 00:00:00",
+    "ohlcv_end": "2026-07-11 14:00:00",
+    "funding_rows": 5418,
+    "known_funding_gap_hours": 5080,
+    "audit_passed": true,
+    "manifest_ready": true
+  },
+
+  "allowed_run_command_x4": ".venv\\Scripts\\python.exe -m quantbox.research.swing_cross_asset --family atr_trailing --symbols BTC/USDT,ETH/USDT,SOL/USDT --timeframe 1h --leverage 5,10,20 --cost-tier 1x,2x,3x --once",
+
+  "look_ledger_binding": {
+    "ledger_path": "reports/experiments/crypto_look_ledger.jsonl",
+    "must_write_per_run": ["look_id", "family_id", "parent_family", "formula_hash", "config_hash", "data_fingerprint", "splits_used", "result", "verdict"],
+    "append_only": true,
+    "no_delete_failures": true
+  }
+}

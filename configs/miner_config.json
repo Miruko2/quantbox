@@ -1,0 +1,31 @@
+{
+  "_comment": "v2 矿机（层①）配置。【2026-08-18 换云 API 模型】base_url 迁到 opencode.ai zen 网关、model=deepseek-v4-flash（OpenAI 兼容 /chat/completions）。api_key 走 api_key_env 引用的**环境变量名**，绝不落明文（提案 §11.2）——本文件在 git 跟踪内。跑批前必须先 `set QUANTBOX_MINER_API_KEY=<key>`（持久化用 `setx`，setx 后要新开终端）；没设或为空时代码只是不发 Authorization 头，端点会返 401，错误响应体会进 generations.jsonl（v119 起 HTTP body 已入错误信息）。【备用 key / api_key_env_fallbacks】opencode Go plan 按 key 计 5 小时时间窗配额，所以配了第二把（同 base_url、同 model，只换凭据）：环境变量 `QUANTBOX_MINER_API_KEY_2`，同样用 setx。轮换是自动的，**只在确认限流时发生**（HTTP 429/402，或 401/403 且响应体里出现 rate limit / quota / exceeded / limit reached / try again in 之类字样），对 400 这类真错误以及 Cloudflare 的 `error code: 1010` **不轮换**——误判的代价是拿第二把 key 把同一个 bug 再撞一次、还把备用配额一起烧掉。换过之后**粘住**（同一个 client 实例内不回退主 key），否则每次调用都要先撞一次限流白烧一轮。用的是哪一把按**环境变量名**落进 generations.jsonl 的 `usage.api_key_env`，批次报告 `generator.api_key_env_chain` / `api_key_rotations` 记全链与轮换次数；**key 本身永不进任何制品**（有守卫测试断言制品里不含 key 值）。要加第三把就往 api_key_env_fallbacks 数组里追加环境变量名，代码无需改。上下文纪律：每轮调用都是全新无状态请求（无对话累积），矿机宪章 configs/miner_constitution.md 作为 system 每轮恒定注入，宪章 sha256 随批次报告 generator 段落盘。【三个 token 数怎么定】max_context_tokens=1000000 是厂商标称的 1M（未实测；它只进相对校验与批次报告，不发给端点，写大的唯一风险是超出真实上限时端点报 400，而本工作流实测提示词仅约 10k，离任何上限都远）。max_prompt_tokens 由本地时期的 14000 抬到 40000：它是**上限而非目标**，提示词不会被填满，抬它的实际作用是让跨批次死因记忆（prior_death_lines，按剩余预算从最老丢）永不被截断——本地 20k 上下文时代这条一直贴着刀尖（批次 7 实测 5 轮里 4 轮画像被丢，只差 87 token）。max_output_tokens 3000->16000，**这个数是实测逼出来的、不是保险**：deepseek-v4-flash 是思考型模型且思考链关不掉（2026-08-18 用归档的真实提示词原样重放：reasoning_effort=minimal 返回 stop 但 content 空、thinking.type=disabled 与 chat_template_kwargs.enable_thinking=false 被直接忽略），真实矿机提示词下思考约 4000 token、连 JSON 共 6609 token；给 4000 时 8/8 次调用全部 finish_reason=length + content 恒空 -> spec_gate_pass_rate=0.0（v114 那个失效模式在云模型上原样复现）。改到 16000 后试运转三次成功调用实测 6129 / 7062 / **12598** token——最大那次已经吃掉 16000 的 79%，所以定 24000（约实测上界的 1.9 倍）。按量计费只收实际生成的 token，高上限不花钱，而撞上限的代价是整个候选作废、白跑一轮。注意 estimate_tokens 是刻意偏高的上界（v118 标定后非 CJK 除数 3.0，高估约 6%）。digest_tail_entries 保持 12：它裁的是**批内**候选摘要，而 max_evaluations_per_batch=3，该值从未 binding；跨批次记忆是 prior_death_lines，受 max_prompt_tokens 管。【prefill_json 置 false】assistant 预填（messages 末尾追加 {\"role\":\"assistant\",\"content\":\"{\"} 让模型续写）依赖本地 llama.cpp/LM Studio 的续写语义，多数云 API 不支持 assistant 结尾续写（OpenAI 当成完整轮次、DeepSeek 官方要走 beta prefix 端点、Anthropic 才原生支持），开着可能反而崩格式。2026-08-18 实测已确认本模型下 **prefill 有害**：同一任务预填把 reasoning 从 24 推到 104 token，且模型自己会回显左花括号。【失效模式怎么看】本端点的 usage.completion_tokens_details.reasoning_tokens **不可靠**（琐碎任务上报 24/48/104，真实长提示词上报 None），所以判据是 **finish_reason=length + content 空**，不是 reasoning_tokens。见到这个签名先抬 max_output_tokens，不要去动 prefill。【历史记录，换回本地模型时读】qwen3.8-27b / qwen3.8-27b-uncensored-fp8 @ LM Studio 必须开 prefill_json：system /no_think、chat_template_kwargs enable_thinking=false、user 末尾 /no_think、max_tokens 提到 6000 四种关思考手段全部无效（输出 token 全烧在 reasoning 通道、content 为空、finish_reason=length）；预填后 reasoning_tokens=0、662 token 自然收尾、34s。另：LM Studio 里那个内置 system prompt 必须留空（否则两个事实源、与本仓库宪章版本无法对账），且任何脚本只许请求本文件里这一个 model，不得枚举端点上的其它模型（JIT 加载会打爆显存，v114 事故）。【预算边界，换付费 API 后要知道】代码里**没有**美元预算闸，硬闸只有 max_generations_per_batch（8）+ max_wall_hours（12）。按实测每次约 10k prompt + 1k completion，一批 8 次生成约 90k token 量级。",
+  "base_url": "https://opencode.ai/zen/go/v1",
+  "model": "deepseek-v4-flash",
+  "api_key_env": "QUANTBOX_MINER_API_KEY",
+  "api_key_env_fallbacks": [
+    "QUANTBOX_MINER_API_KEY_2"
+  ],
+  "max_context_tokens": 1000000,
+  "max_output_tokens": 24000,
+  "max_prompt_tokens": 40000,
+  "temperature": 0.9,
+  "top_p": 0.95,
+  "seed": null,
+  "request_timeout_s": 180,
+  "max_generations_per_batch": 8,
+  "max_wall_hours": 12.0,
+  "max_evaluations_per_batch": 3,
+  "max_consecutive_failures": 5,
+  "digest_tail_entries": 12,
+  "archive_raw_io": true,
+  "enabled_hunting_grounds": [
+    "cross_sectional_structure"
+  ],
+  "as_of": "2026-07-12",
+  "constitution_path": "configs/miner_constitution.md",
+  "log_root": "reports/v2_miner_log",
+  "ledger_path": "reports/v2_global_trial_ledger.json",
+  "data_root": "data/crypto_perp/okx",
+  "prefill_json": false
+}

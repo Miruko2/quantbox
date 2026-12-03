@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "etf_paper_forward_test_protocol",
+  "protocol_id": "paper_etf_risk_parity_v1",
+  "decided_at": "2026-12-01",
+  "authority": "User authorized one-shot holdout on 2026-12-01 (CAGR +8.33%, Sharpe 1.352, MaxDD -4.85% over 2025-07-08..2026-11-30) and directed advancing the A-share line to immutable forward paper tracking.",
+  "purpose": "Forward paper-trade the frozen ashare_etf_risk_parity_trend_v1 strategy starting 2026-12-01 using realistic 100-share ETF lots, exact zero-stamp-tax ETF fees, and an explicit QDII secondary-market premium guard on 513100. Strictly paper-only: no broker, no keys, no order routing.",
+  "strategy": {
+    "spec_id": "ashare_etf_risk_parity_trend_v1",
+    "spec_source": "quantbox/research/etf_rotation.py FROZEN_RISK_PARITY_TREND_SPEC",
+    "spec_sha256": "0a7f3a33f40acbf500b3c50e00fa2077867964c4588394a5d0c65509630399e6",
+    "long_only": true,
+    "rebalance_freq": "monthly_last_trading_day",
+    "execution_timing": "next_trading_day_open",
+    "rebalance_deadband": 0.05
+  },
+  "schedule": {
+    "forward_start": "2026-12-01",
+    "first_decision_date": "2026-11-30",
+    "first_execution_rule": "Initial portfolio enters at the open of the first closed trading day >= forward_start (expected 2026-12-01 open), using the frozen weights computed at the prior trading day's close (2026-11-30) after applying the QDII premium guard.",
+    "review_horizon_months": 6,
+    "earliest_review_date": "2027-06-01"
+  },
+  "execution": {
+    "initial_capital_rmb": 100000.0,
+    "lot_size": 100,
+    "commission_rate": 0.00025,
+    "min_commission_rmb": 5.0,
+    "stamp_tax_sell": 0.0,
+    "slippage_bps": 5.0,
+    "price_basis": "unadjusted_or_hfq_consistent_close_open_ratio",
+    "price_basis_note": "Paper tracking uses Baostock/Tencent HFQ daily bars for seamless dividend-reinvestment consistency with the frozen research engine; live NAV/premium checks use real-time Sina unadjusted quote vs official NAV."
+  },
+  "qdii_premium_guard": {
+    "guarded_symbols": [
+      "513100"
+    ],
+    "defensive_fallback_symbol": "511010",
+    "max_buy_premium_pct": 0.03,
+    "fail_closed_on_unavailable": true,
+    "rule": "When a guarded QDII ETF trades at > +3.0% secondary-market premium over its latest official NAV (or when NAV/quote is unavailable/stale > 10 calendar days), block any NEW purchase or weight increase; keep existing holdings unchanged unless target weight decreases, and route blocked buy allocation to 511010."
+  },
+  "safety": {
+    "paper_only": true,
+    "orders": false,
+    "broker_access": false,
+    "eligible_for_live_trading": false,
+    "crypto_v2_ledger_n_consumed": 0,
+    "mutates_frozen_backtest_spec": false
+  },
+  "ledger": {
+    "path": "reports/etf_paper_ledger.jsonl",
+    "chain_domain": "etf_paper_ledger/chain/v1",
+    "artifact_dir": "reports/etf_paper/risk_parity_v1"
+  }
+}

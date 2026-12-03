@@ -1,0 +1,22 @@
+# 只在开发机需要的校验工具。
+#
+# 注意措辞: 这里**不是**"所有测试相关的东西"。`pytest` 在 requirements.txt 里,
+# 因为服务器发布流程会在 release venv 里跑它作为切换前的硬门槛
+# (deploy/linux/quantbox-release:425, 而该 venv 只按 requirements.txt 构建)。
+# 早先把 pytest 放在这里并注明"服务器不需要", 导致一次部署以
+# `No module named pytest` 失败。
+#
+# 先装运行时依赖: pip install -r requirements.txt
+# 再装这个:       pip install -r requirements-dev.txt
+
+ruff==0.16.0  # 配置在 pyproject.toml; `ruff check quantbox tests` 应恒为 exit 0
+              # 注意: 不要跑 `--fix` 的 F401, 仓库里有多处有意的 re-export
+
+pytest-xdist==3.8.0  # 全量测试并行。**只在开发机**: 服务器 release venv 只按
+                     # requirements.txt 构建, 装在这里不会改变 venv 哈希、
+                     # 不触发重建, 也不影响发布闸(它只跑 5 个 unit/部署相关文件)。
+                     # 用法: -n 10 --dist loadfile  (2026-08-20 实测 240s -> 58s)
+                     #   --dist loadfile 让同一文件的用例留在同一 worker, 减少
+                     #   跨文件共享路径(reports/、data/_tmp)的竞争。
+                     # 纪律: 并行跑用于**迭代**; 收工前的那一次仍串行跑一遍,
+                     #   因为并行掩盖顺序/共享状态问题, 而串行才是历史基线口径。

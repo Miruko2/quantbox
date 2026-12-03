@@ -1,0 +1,654 @@
+#!/usr/bin/env bash
+# Root-owned atomic release helper for the Quantbox public-data VPS.
+#
+# The unprivileged deployer may upload source archives only to INCOMING. Root
+# owns this helper and the systemd unit bundle; releases can therefore replace
+# code that runs as `quantbox`, but cannot replace privileged service policy.
+set -Eeuo pipefail
+
+BASE=/opt/quantbox
+RELEASES=${BASE}/releases
+VENVS=${BASE}/venvs
+STATE=/var/lib/quantbox
+INCOMING=${STATE}/incoming
+CURRENT_LINK=${BASE}/current
+CURRENT_FILE=${STATE}/current_commit
+PREVIOUS_FILE=${STATE}/previous_commit
+BUNDLES=${STATE}/unit-bundles
+TRUSTED_LATEST_HASH_FILE=${STATE}/unit_bundle_sha256
+ACTIVE_UNIT_HASH_FILE=${STATE}/active_unit_bundle_sha256
+LEGACY_UNITS=${STATE}/unit-backups/legacy
+MAX_ARCHIVE_BYTES=$((50 * 1024 * 1024))
+
+UNITS=(
+  quantbox-dashboard.service
+  quantbox-exec-bootstrap.service
+  quantbox-exec-watch.service
+  quantbox-ashare-trigger.service
+  quantbox-ashare-trigger.timer
+  quantbox-exec-audit.service
+  quantbox-exec-audit.timer
+  quantbox-data-contract.service
+  quantbox-data-contract.timer
+  quantbox-strict-replay.service
+  quantbox-strict-replay.timer
+  quantbox-trading-calendar.service
+  quantbox-trading-calendar.timer
+  quantbox-corpus-maintenance.service
+  quantbox-corpus-maintenance.timer
+  quantbox-oi-collect.service
+  quantbox-oi-collect.timer
+  quantbox-liquidation-collect.service
+  quantbox-liquidation-collect.timer
+  quantbox-rubik-stats-collect.service
+  quantbox-rubik-stats-collect.timer
+  quantbox-binance-liq-watch.service
+  quantbox-binance-liq-audit.service
+  quantbox-binance-liq-audit.timer
+  quantbox-okx-micro-watch.service
+  quantbox-okx-micro-audit.service
+  quantbox-okx-micro-audit.timer
+  quantbox-okx-micro-universe-watch.service
+  quantbox-okx-micro-universe-audit.service
+  quantbox-okx-micro-universe-audit.timer
+  quantbox-taker-shadow-status.service
+  quantbox-taker-shadow-status.timer
+  quantbox-market-brief.service
+  quantbox-market-brief.timer
+  quantbox-perp-refresh.service
+  quantbox-perp-refresh.timer
+  quantbox-paper-trading.service
+  quantbox-paper-trading.timer
+)
+
+die() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+is_commit() {
+  [[ ${1:-} =~ ^[0-9a-f]{7,40}$ ]]
+}
+
+require_root() {
+  [[ ${EUID} -eq 0 ]] || die "deploy/rollback must run through sudo"
+}
+
+acquire_lock() {
+  exec 9>/run/lock/quantbox-release.lock
+  flock -n 9 || die "another deploy/rollback is already running"
+}
+
+read_state() {
+  local path=$1 fallback=$2
+  if [[ -f ${path} ]]; then
+    tr -d '\r\n' < "${path}"
+  else
+    printf '%s' "${fallback}"
+  fi
+}
+
+bundle_hash() {
+  local directory=$1
+  /usr/bin/python3 - "${directory}" "${UNITS[@]}" <<'PY'
+import hashlib
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+h = hashlib.sha256()
+optional_migration_units = {
+    "quantbox-data-contract.service",
+    "quantbox-data-contract.timer",
+    "quantbox-okx-micro-watch.service",
+    "quantbox-okx-micro-audit.service",
+    "quantbox-okx-micro-audit.timer",
+    "quantbox-okx-micro-universe-watch.service",
+    "quantbox-okx-micro-universe-audit.service",
+    "quantbox-okx-micro-universe-audit.timer",
+    "quantbox-taker-shadow-status.service",
+    "quantbox-taker-shadow-status.timer",
+    "quantbox-paper-trading.service",
+    "quantbox-paper-trading.timer",
+}
+for name in sys.argv[2:]:
+    path = root / name
+    if not path.exists() and not path.is_symlink() and name in optional_migration_units:
+        h.update(name.encode("utf-8") + b"\0<ABSENT>\0")
+        continue
+    if not path.is_file() or path.is_symlink():
+        raise SystemExit(f"invalid unit-bundle member: {name}")
+    h.update(name.encode("utf-8") + b"\0")
+    h.update(path.read_bytes())
+    h.update(b"\0")
+print(h.hexdigest())
+PY
+}
+
+status_cmd() {
+  [[ $# -eq 0 ]] || die "status takes no arguments"
+  local current previous trusted_latest active_bundle
+  current=$(read_state "${CURRENT_FILE}" LEGACY)
+  previous=$(read_state "${PREVIOUS_FILE}" NONE)
+  trusted_latest=$(read_state "${TRUSTED_LATEST_HASH_FILE}" MISSING)
+  active_bundle=$(read_state "${ACTIVE_UNIT_HASH_FILE}" LEGACY)
+  echo "current=${current}"
+  echo "previous=${previous}"
+  echo "trusted_latest_unit_bundle=${trusted_latest}"
+  echo "active_unit_bundle=${active_bundle}"
+  if [[ -L ${CURRENT_LINK} ]]; then
+    echo "release=$(readlink -f "${CURRENT_LINK}")"
+  else
+    echo "release=legacy-layout"
+  fi
+}
+
+validate_archive() {
+  local archive=$1 expected_sha=$2 commit=$3
+  [[ ${expected_sha} =~ ^[0-9a-f]{64}$ ]] || die "invalid sha256"
+  is_commit "${commit}" || die "invalid commit id"
+  [[ -f ${archive} && ! -L ${archive} ]] || die "archive is not a regular file"
+
+  local resolved incoming_resolved expected_name owner actual size
+  resolved=$(realpath -- "${archive}")
+  incoming_resolved=$(realpath -- "${INCOMING}")
+  [[ ${resolved} == "${incoming_resolved}/"* ]] || die "archive must be under ${INCOMING}"
+  expected_name="quantbox-src-${commit}.tar.gz"
+  [[ $(basename -- "${resolved}") == "${expected_name}" ]] || die "unexpected archive name"
+  owner=$(stat -c '%U' -- "${resolved}")
+  [[ ${owner} == quantops ]] || die "archive owner must be quantops"
+  size=$(stat -c '%s' -- "${resolved}")
+  (( size > 0 && size <= MAX_ARCHIVE_BYTES )) || die "archive size outside allowed range"
+  actual=$(sha256sum -- "${resolved}" | awk '{print $1}')
+  [[ ${actual} == "${expected_sha}" ]] || die "sha256 mismatch"
+
+  # git archive in this repository contains only regular files/directories.
+  # Reject links, devices, traversal, oversized expansion and runtime state.
+  /usr/bin/python3 - "${resolved}" <<'PY'
+import pathlib
+import sys
+import tarfile
+
+archive = pathlib.Path(sys.argv[1])
+forbidden_roots = {".git", ".venv", "data", "logs", "reports", "references"}
+forbidden_files = {
+    "okx_demo_config.json", "live_config.json", "notify_config.json",
+    "ai_config.json", "ashare_holdings.json", "paper_account.json",
+    "paper_futures_account.json", "paper_account_momentum_backup.json",
+    "TRADING_PAUSE",
+}
+count = 0
+total = 0
+with tarfile.open(archive, "r:gz") as tf:
+    for member in tf:
+        count += 1
+        if count > 20_000:
+            raise SystemExit("archive has too many members")
+        posix = pathlib.PurePosixPath(member.name)
+        if posix.is_absolute() or ".." in posix.parts:
+            raise SystemExit(f"unsafe archive path: {member.name}")
+        if not (member.isfile() or member.isdir()):
+            raise SystemExit(f"archive links/devices are forbidden: {member.name}")
+        parts = tuple(part for part in posix.parts if part not in ("", "."))
+        if not parts:
+            continue
+        if parts[0] in forbidden_roots or (len(parts) == 1 and parts[0] in forbidden_files):
+            raise SystemExit(f"forbidden deploy entry: {member.name}")
+        total += member.size
+        if total > 250 * 1024 * 1024:
+            raise SystemExit("archive expands beyond 250 MiB")
+PY
+}
+
+trusted_bundle_for_release() {
+  local release=$1 release_hash trusted actual candidate
+  release_hash=$(bundle_hash "${release}/deploy/linux")
+  trusted=${BUNDLES}/${release_hash}
+  if [[ ! -d ${trusted} || -L ${trusted} ]]; then
+    trusted=""
+    # Bundles created by the previous helper are named with its seven-unit
+    # hash. Re-hash root-owned candidates under the current compatibility
+    # rule so the first nine-unit release can still restore its predecessor.
+    for candidate in "${BUNDLES}"/*; do
+      [[ -d ${candidate} && ! -L ${candidate} ]] || continue
+      [[ $(stat -c '%U:%G' -- "${candidate}") == root:root ]] || continue
+      if actual=$(bundle_hash "${candidate}" 2>/dev/null) && [[ ${actual} == "${release_hash}" ]]; then
+        trusted=${candidate}
+        break
+      fi
+    done
+  fi
+  [[ -n ${trusted} ]] || die "release changes systemd policy; run the one-time initializer as root first"
+  [[ $(stat -c '%U:%G' -- "${trusted}") == root:root ]] || die "trusted unit bundle owner mismatch"
+  actual=$(bundle_hash "${trusted}")
+  [[ ${actual} == "${release_hash}" ]] || die "root-owned unit bundle hash mismatch"
+  # Return the actual root-owned directory id. During the one-time seven-to-
+  # nine-unit migration its historical name intentionally differs from the
+  # compatibility hash calculated above.
+  basename -- "${trusted}"
+}
+
+verify_root_policy() {
+  local release=$1
+  [[ -f ${release}/deploy/linux/quantbox-release ]] || die "release helper source missing"
+  [[ -f ${release}/deploy/linux/quantbox-release.sudoers ]] || die "release sudoers source missing"
+  cmp -s "${release}/deploy/linux/quantbox-release" /usr/local/sbin/quantbox-release || \
+    die "release helper changed; run the one-time initializer as root first"
+  cmp -s "${release}/deploy/linux/quantbox-release.sudoers" /etc/sudoers.d/quantbox-release || \
+    die "release sudoers changed; run the one-time initializer as root first"
+}
+
+activate_units() {
+  local source=$1 unit
+  for unit in "${UNITS[@]}"; do
+    if [[ -f ${source}/${unit} && ! -L ${source}/${unit} ]]; then
+      install -o root -g root -m 0644 "${source}/${unit}" "/etc/systemd/system/${unit}"
+    elif [[ ${unit} == quantbox-data-contract.service || ${unit} == quantbox-data-contract.timer || \
+            ${unit} == quantbox-strict-replay.service || ${unit} == quantbox-strict-replay.timer || \
+            ${unit} == quantbox-trading-calendar.service || ${unit} == quantbox-trading-calendar.timer || \
+            ${unit} == quantbox-corpus-maintenance.service || ${unit} == quantbox-corpus-maintenance.timer || \
+            ${unit} == quantbox-oi-collect.service || ${unit} == quantbox-oi-collect.timer || \
+            ${unit} == quantbox-liquidation-collect.service || ${unit} == quantbox-liquidation-collect.timer || \
+            ${unit} == quantbox-rubik-stats-collect.service || ${unit} == quantbox-rubik-stats-collect.timer || \
+            ${unit} == quantbox-binance-liq-watch.service || \
+            ${unit} == quantbox-binance-liq-audit.service || ${unit} == quantbox-binance-liq-audit.timer || \
+            ${unit} == quantbox-okx-micro-watch.service || \
+            ${unit} == quantbox-okx-micro-audit.service || ${unit} == quantbox-okx-micro-audit.timer || \
+            ${unit} == quantbox-okx-micro-universe-watch.service || \
+            ${unit} == quantbox-okx-micro-universe-audit.service || ${unit} == quantbox-okx-micro-universe-audit.timer || \
+            ${unit} == quantbox-taker-shadow-status.service || ${unit} == quantbox-taker-shadow-status.timer || \
+            ${unit} == quantbox-market-brief.service || ${unit} == quantbox-market-brief.timer || \
+            ${unit} == quantbox-perp-refresh.service || ${unit} == quantbox-perp-refresh.timer || \
+            ${unit} == quantbox-paper-trading.service || ${unit} == quantbox-paper-trading.timer ]]; then
+      # Compatibility for a root-trusted bundle from before this unit existed.
+      # Without this branch, rolling back to any bundle predating the unit would abort
+      # with "trusted unit bundle missing ..." - adding a unit would break rollback.
+      systemctl disable --now "${unit}" >/dev/null 2>&1 || true
+      rm -f -- "/etc/systemd/system/${unit}"
+    else
+      die "trusted unit bundle missing ${unit}"
+    fi
+  done
+  systemctl daemon-reload
+}
+
+activate_legacy_units() {
+  local unit marker
+  # A later trusted bundle may introduce a new unit that did not exist in the
+  # captured legacy layout.  The initializer records that fact explicitly;
+  # rollback must stop/remove it rather than pretending a backup exists.
+  for unit in "${UNITS[@]}"; do
+    marker=${LEGACY_UNITS}/.absent-${unit}
+    if [[ -f ${marker} && ! -L ${marker} ]]; then
+      systemctl disable --now "${unit}" >/dev/null 2>&1 || true
+      rm -f -- "/etc/systemd/system/${unit}"
+    fi
+  done
+  for unit in "${UNITS[@]}"; do
+    marker=${LEGACY_UNITS}/.absent-${unit}
+    if [[ -f ${LEGACY_UNITS}/${unit} && ! -L ${LEGACY_UNITS}/${unit} ]]; then
+      install -o root -g root -m 0644 "${LEGACY_UNITS}/${unit}" "/etc/systemd/system/${unit}"
+    elif [[ ! -f ${marker} || -L ${marker} ]]; then
+      die "legacy unit backup/absence marker missing: ${unit}"
+    fi
+  done
+  systemctl daemon-reload
+}
+
+atomic_link() {
+  local target=$1 tmp=${BASE}/.current-new-$$
+  rm -f -- "${tmp}"
+  ln -s "${target}" "${tmp}"
+  mv -Tf -- "${tmp}" "${CURRENT_LINK}"
+}
+
+restart_scope() {
+  local scope=$1
+  case "${scope}" in
+    none)
+      ;;
+    dashboard)
+      systemctl restart quantbox-dashboard.service
+      ;;
+    all)
+      systemctl restart quantbox-exec-watch.service
+      systemctl restart quantbox-dashboard.service
+      systemctl enable --now quantbox-data-contract.timer >/dev/null
+      # activate_units only installs + daemon-reloads; enabling is per-unit and lives
+      # here. A timer omitted from this branch deploys as disabled/inactive and never
+      # runs - which is exactly how quantbox-strict-replay.timer shipped dormant once.
+      systemctl enable --now quantbox-strict-replay.timer >/dev/null
+      systemctl enable --now quantbox-trading-calendar.timer >/dev/null
+      # corpus-maintenance is safe to enable before the manual `corpus-ledger init`:
+      # its formal window starts 2026-08-01, so every run before that date is an explicit
+      # no-op (exit 0) and the authority check is not even reached. Leaving it disabled
+      # "until someone remembers" is the failure mode this branch exists to prevent.
+      systemctl enable --now quantbox-corpus-maintenance.timer >/dev/null
+      # oi-collect must be enabled here for a reason specific to it: OKX rubik OI is a
+      # sliding retention window (1D~180d / 1H~30d) with no archive, so a dormant timer
+      # is not "a task that did not run" but permanent, unrecoverable data loss.
+      systemctl enable --now quantbox-oi-collect.timer >/dev/null
+      # liquidation-collect: measured window ~23h (2026-08-18), no archive. A
+      # timer that installs disabled is permanent data loss, same shape as OI.
+      systemctl enable --now quantbox-liquidation-collect.timer >/dev/null
+      # rubik stats share OI's sliding-retention shape: dormant timer = loss.
+      systemctl enable --now quantbox-rubik-stats-collect.timer >/dev/null
+      # binance forceOrder has ZERO lookback. A watch service that installs
+      # disabled, or an audit timer that never fires, is permanent data loss.
+      systemctl enable --now quantbox-binance-liq-watch.service >/dev/null
+      systemctl enable --now quantbox-binance-liq-audit.timer >/dev/null
+      # OKX BBO/books5/trades are also zero-lookback forward evidence. The
+      # watcher and its five-minute completeness audit must come up together.
+      systemctl enable --now quantbox-okx-micro-watch.service >/dev/null
+      systemctl enable --now quantbox-okx-micro-audit.timer >/dev/null
+      # The 29-coin research-universe stream is zero-lookback too (every missed day
+      # of alt-coin depth is gone for good), and it has its own watchdog so an alt
+      # outage never shows up as a BTC/ETH execution-evidence failure.
+      systemctl enable --now quantbox-okx-micro-universe-watch.service >/dev/null
+      systemctl enable --now quantbox-okx-micro-universe-audit.timer >/dev/null
+      # Daily derived maturity projection. Exit 2 is the expected <90-day state;
+      # the timer must still run so complete-day evidence advances honestly.
+      systemctl enable --now quantbox-taker-shadow-status.timer >/dev/null
+      # perp-refresh is recoverable (REST/CDN can backfill), but a disabled
+      # timer is how the brief's funding/basis input rusted in the first place.
+      # Enabled BEFORE market-brief on purpose: `--now` can fire a Persistent
+      # catch-up immediately, and enabling the brief first would let it publish
+      # from the un-refreshed corpus. After= in the brief unit only orders units
+      # inside one transaction; it cannot order two separate `enable --now` calls.
+      systemctl enable --now quantbox-perp-refresh.timer >/dev/null
+      # market-brief is a snapshot, not sliding-window salvage, but a timer that
+      # installs disabled never produces the daily status page either. Last of
+      # the daily chain (refresh -> oi -> rubik -> brief).
+      systemctl enable --now quantbox-market-brief.timer >/dev/null
+      # M1 paper forward test (paper only, no orders). Persistent=false, so enabling
+      # it here never fires a heavy read during the deploy; the first run is the
+      # next 11:40 or 22:40 Asia/Shanghai slot.
+      systemctl enable --now quantbox-paper-trading.timer >/dev/null
+      systemctl try-restart quantbox-ashare-trigger.timer quantbox-exec-audit.timer quantbox-data-contract.timer quantbox-strict-replay.timer quantbox-trading-calendar.timer quantbox-corpus-maintenance.timer quantbox-oi-collect.timer quantbox-liquidation-collect.timer quantbox-rubik-stats-collect.timer quantbox-binance-liq-audit.timer quantbox-okx-micro-audit.timer quantbox-okx-micro-universe-audit.timer quantbox-taker-shadow-status.timer quantbox-market-brief.timer quantbox-perp-refresh.timer quantbox-paper-trading.timer >/dev/null
+      systemctl try-restart quantbox-binance-liq-watch.service quantbox-okx-micro-watch.service quantbox-okx-micro-universe-watch.service >/dev/null
+      ;;
+    *) die "invalid restart scope" ;;
+  esac
+}
+
+health_check() {
+  local scope=$1 deadline dashboard_ready=0 okx_ready=0
+  # Type=simple becomes active as soon as Python is exec'd, before imports and
+  # socket binding finish.  Keep `current` intact while the application becomes
+  # ready; an immediate rollback would invalidate its venv path mid-import.
+  deadline=$((SECONDS + 45))
+  while (( SECONDS < deadline )); do
+    if systemctl is-active --quiet quantbox-dashboard.service && \
+      curl --fail --silent --connect-timeout 1 --max-time 2 \
+        http://127.0.0.1:8321/api/health >/dev/null 2>&1; then
+      dashboard_ready=1
+      break
+    fi
+    sleep 1
+  done
+  [[ ${dashboard_ready} -eq 1 ]] || die "dashboard health check timed out after 45s"
+  systemctl is-active --quiet quantbox-ashare-trigger.timer
+  systemctl is-active --quiet quantbox-exec-audit.timer
+  if [[ -f /etc/systemd/system/quantbox-taker-shadow-status.timer ]]; then
+    systemctl is-active --quiet quantbox-taker-shadow-status.timer
+  fi
+  if [[ -f /etc/systemd/system/quantbox-data-contract.timer ]]; then
+    systemctl is-active --quiet quantbox-data-contract.timer
+  fi
+  if [[ ${scope} == all ]]; then
+    systemctl is-active --quiet quantbox-exec-watch.service
+    if [[ -f /etc/systemd/system/quantbox-okx-micro-watch.service ]]; then
+      deadline=$((SECONDS + 45))
+      while (( SECONDS < deadline )); do
+        if systemctl is-active --quiet quantbox-okx-micro-watch.service && \
+          (cd "${CURRENT_LINK}" && timeout 5s ./.venv/bin/python -m quantbox.cli \
+            perp-data okx-micro-audit >/dev/null 2>&1); then
+          okx_ready=1
+          break
+        fi
+        sleep 1
+      done
+      [[ ${okx_ready} -eq 1 ]] || die "OKX microstructure health check timed out after 45s"
+      systemctl is-active --quiet quantbox-okx-micro-audit.timer
+    fi
+    if [[ -f /etc/systemd/system/quantbox-okx-micro-universe-watch.service ]]; then
+      # Type=simple is active from exec; this only catches an immediate crash. The
+      # universe stream is secondary evidence, so its readiness never gates a
+      # release the way the BTC/ETH audit above does - its own 5-minute timer does.
+      systemctl is-active --quiet quantbox-okx-micro-universe-watch.service
+      systemctl is-active --quiet quantbox-okx-micro-universe-audit.timer
+    fi
+  fi
+}
+
+restore_target() {
+  local target=$1 unit_hash
+  if [[ ${target} == LEGACY ]]; then
+    [[ -d ${LEGACY_UNITS} ]] || die "legacy unit backup missing"
+    rm -f -- "${CURRENT_LINK}"
+    activate_legacy_units
+    printf '%s\n' LEGACY > "${ACTIVE_UNIT_HASH_FILE}"
+  else
+    is_commit "${target}" || die "invalid rollback target"
+    [[ -d ${RELEASES}/${target} ]] || die "rollback release missing: ${target}"
+    unit_hash=$(trusted_bundle_for_release "${RELEASES}/${target}")
+    atomic_link "releases/${target}"
+    activate_units "${BUNDLES}/${unit_hash}"
+    if [[ -f /etc/systemd/system/quantbox-data-contract.timer ]]; then
+      systemctl enable --now quantbox-data-contract.timer >/dev/null
+    fi
+    # Guarded by -f on purpose: the rollback target may predate this unit, in which case
+    # activate_units has just removed it and enabling would fail the whole rollback.
+    if [[ -f /etc/systemd/system/quantbox-strict-replay.timer ]]; then
+      systemctl enable --now quantbox-strict-replay.timer >/dev/null
+    fi
+    if [[ -f /etc/systemd/system/quantbox-okx-micro-watch.service ]]; then
+      systemctl enable --now quantbox-okx-micro-watch.service >/dev/null
+      systemctl enable --now quantbox-okx-micro-audit.timer >/dev/null
+    fi
+    if [[ -f /etc/systemd/system/quantbox-okx-micro-universe-watch.service ]]; then
+      systemctl enable --now quantbox-okx-micro-universe-watch.service >/dev/null
+      systemctl enable --now quantbox-okx-micro-universe-audit.timer >/dev/null
+    fi
+    if [[ -f /etc/systemd/system/quantbox-taker-shadow-status.timer ]]; then
+      systemctl enable --now quantbox-taker-shadow-status.timer >/dev/null
+    fi
+    # Same -f guard: a rollback to a bundle that predates the paper test has just
+    # removed the unit. Enabling the timer never fires the job (Persistent=false).
+    if [[ -f /etc/systemd/system/quantbox-paper-trading.timer ]]; then
+      systemctl enable --now quantbox-paper-trading.timer >/dev/null
+    fi
+    printf '%s\n' "${unit_hash}" > "${ACTIVE_UNIT_HASH_FILE}"
+  fi
+  chmod 0644 "${ACTIVE_UNIT_HASH_FILE}"
+  systemctl restart quantbox-exec-watch.service
+  systemctl restart quantbox-dashboard.service
+  systemctl try-restart quantbox-ashare-trigger.timer quantbox-exec-audit.timer quantbox-data-contract.timer >/dev/null
+  if [[ -f /etc/systemd/system/quantbox-okx-micro-watch.service ]]; then
+    systemctl try-restart quantbox-okx-micro-watch.service quantbox-okx-micro-audit.timer >/dev/null
+  fi
+  if [[ -f /etc/systemd/system/quantbox-okx-micro-universe-watch.service ]]; then
+    systemctl try-restart quantbox-okx-micro-universe-watch.service quantbox-okx-micro-universe-audit.timer >/dev/null
+  fi
+  if [[ -f /etc/systemd/system/quantbox-taker-shadow-status.timer ]]; then
+    systemctl try-restart quantbox-taker-shadow-status.timer >/dev/null
+  fi
+}
+
+# EXIT traps run after deploy_cmd's local scope has unwound when `die` exits the
+# shell.  Keep rollback/cleanup state at script scope so every failure path can
+# still restore the previous release and remove partial staging directories.
+DEPLOY_CLEANUP_OLD_COMMIT=""
+DEPLOY_CLEANUP_STAGE=""
+DEPLOY_CLEANUP_RELEASE=""
+DEPLOY_CLEANUP_VENV_STAGE=""
+DEPLOY_CLEANUP_BASETEMP=""
+DEPLOY_CLEANUP_SWITCHED=0
+DEPLOY_CLEANUP_RELEASE_CREATED=0
+
+on_deploy_exit() {
+  local rc=$?
+  trap - EXIT ERR
+  if [[ ${DEPLOY_CLEANUP_SWITCHED} -eq 1 ]]; then
+    echo "deploy failed after switch; restoring ${DEPLOY_CLEANUP_OLD_COMMIT}" >&2
+    restore_target "${DEPLOY_CLEANUP_OLD_COMMIT}" || true
+  fi
+  [[ -z ${DEPLOY_CLEANUP_VENV_STAGE} ]] || rm -rf -- "${DEPLOY_CLEANUP_VENV_STAGE}"
+  [[ -z ${DEPLOY_CLEANUP_STAGE} ]] || rm -rf -- "${DEPLOY_CLEANUP_STAGE}"
+  [[ -z ${DEPLOY_CLEANUP_BASETEMP} ]] || rm -rf -- "${DEPLOY_CLEANUP_BASETEMP}"
+  if [[ ${DEPLOY_CLEANUP_RELEASE_CREATED} -eq 1 && -d ${DEPLOY_CLEANUP_RELEASE} ]]; then
+    rm -rf -- "${DEPLOY_CLEANUP_RELEASE}"
+  fi
+  exit "${rc}"
+}
+
+ROLLBACK_CLEANUP_CURRENT=""
+ROLLBACK_CLEANUP_STARTED=0
+
+on_rollback_exit() {
+  local rc=$?
+  trap - EXIT ERR
+  if [[ ${ROLLBACK_CLEANUP_STARTED} -eq 1 ]]; then
+    echo "rollback failed; restoring ${ROLLBACK_CLEANUP_CURRENT}" >&2
+    restore_target "${ROLLBACK_CLEANUP_CURRENT}" || true
+  fi
+  exit "${rc}"
+}
+
+deploy_cmd() {
+  require_root
+  acquire_lock
+  [[ $# -eq 4 ]] || die "usage: quantbox-release deploy ARCHIVE SHA256 COMMIT none|dashboard|all"
+  local archive=$1 expected_sha=$2 commit=$3 scope=$4
+  [[ ${scope} =~ ^(none|dashboard|all)$ ]] || die "invalid restart scope"
+  validate_archive "${archive}" "${expected_sha}" "${commit}"
+
+  local old_commit stage release req_hash venv venv_stage basetemp unit_hash
+  old_commit=$(read_state "${CURRENT_FILE}" LEGACY)
+  if [[ ${old_commit} == "${commit}" ]]; then
+    echo "DEPLOY_NOOP commit=${commit}"
+    rm -f -- "${archive}"
+    return 0
+  fi
+  if [[ ${old_commit} == LEGACY && ${scope} != all ]]; then
+    die "first release-layout migration requires scope=all"
+  fi
+
+  install -d -o root -g root -m 0755 "${RELEASES}" "${VENVS}" "${STATE}"
+  [[ -d ${LEGACY_UNITS} ]] || die "legacy unit backup missing; run initializer first"
+  release=${RELEASES}/${commit}
+  [[ ! -e ${release} ]] || die "release already exists: ${commit}"
+  stage=${RELEASES}/.staging-${commit}-$$
+  venv_stage=""
+  rm -rf -- "${stage}"
+  install -d -o root -g root -m 0755 "${stage}"
+
+  DEPLOY_CLEANUP_OLD_COMMIT=${old_commit}
+  DEPLOY_CLEANUP_STAGE=${stage}
+  DEPLOY_CLEANUP_RELEASE=${release}
+  DEPLOY_CLEANUP_VENV_STAGE=""
+  DEPLOY_CLEANUP_BASETEMP=""
+  DEPLOY_CLEANUP_SWITCHED=0
+  DEPLOY_CLEANUP_RELEASE_CREATED=0
+  trap on_deploy_exit EXIT
+
+  tar -xzf "${archive}" --no-same-owner --no-same-permissions -C "${stage}"
+  [[ -f ${stage}/quantbox/cli.py && -f ${stage}/requirements.txt ]] || die "invalid source package"
+  chmod -R go-w "${stage}"
+  verify_root_policy "${stage}"
+  unit_hash=$(trusted_bundle_for_release "${stage}")
+  if [[ ${scope} != all ]] && ! systemctl is-active --quiet quantbox-data-contract.timer; then
+    die "first data-contract timer migration requires scope=all"
+  fi
+
+  req_hash=$(sha256sum "${stage}/requirements.txt" | awk '{print $1}')
+  venv=${VENVS}/${req_hash}
+  if [[ ! -x ${venv}/bin/python ]]; then
+    venv_stage=${VENVS}/.staging-${req_hash}-$$
+    DEPLOY_CLEANUP_VENV_STAGE=${venv_stage}
+    rm -rf -- "${venv_stage}"
+    python3 -m venv "${venv_stage}"
+    PIP_NO_CACHE_DIR=1 "${venv_stage}/bin/python" -m pip install --upgrade pip wheel
+    PIP_NO_CACHE_DIR=1 "${venv_stage}/bin/python" -m pip install -r "${stage}/requirements.txt"
+    mv -- "${venv_stage}" "${venv}"
+    venv_stage=""
+    DEPLOY_CLEANUP_VENV_STAGE=""
+  fi
+
+  for name in data logs reports; do
+    [[ ! -e ${stage}/${name} ]] || die "release unexpectedly contains ${name}"
+    ln -s "${BASE}/${name}" "${stage}/${name}"
+  done
+  ln -s "${BASE}/ashare_holdings.json" "${stage}/ashare_holdings.json"
+  ln -s "${venv}" "${stage}/.venv"
+
+  basetemp=${BASE}/logs/.deploy-pytest-${commit}
+  DEPLOY_CLEANUP_BASETEMP=${basetemp}
+  rm -rf -- "${basetemp}"
+  install -d -o quantbox -g quantbox -m 0750 "${basetemp}"
+  (
+    cd "${stage}"
+    runuser -u quantbox -- "${stage}/.venv/bin/python" -m pytest \
+      tests/test_deploy_linux_units.py tests/test_deploy_release_scripts.py \
+      tests/test_execution_resident.py tests/test_pit_snapshot.py tests/test_event_history.py \
+      -q -p no:cacheprovider --basetemp "${basetemp}"
+    runuser -u quantbox -- "${stage}/.venv/bin/python" -m quantbox.cli qeval smoke
+  )
+
+  mv -- "${stage}" "${release}"
+  DEPLOY_CLEANUP_RELEASE_CREATED=1
+  atomic_link "releases/${commit}"
+  DEPLOY_CLEANUP_SWITCHED=1
+  activate_units "${BUNDLES}/${unit_hash}"
+  printf '%s\n' "${unit_hash}" > "${ACTIVE_UNIT_HASH_FILE}"
+  chmod 0644 "${ACTIVE_UNIT_HASH_FILE}"
+  systemd-analyze verify /etc/systemd/system/quantbox-*.service /etc/systemd/system/quantbox-*.timer
+  restart_scope "${scope}"
+  health_check "${scope}"
+
+  printf '%s\n' "${old_commit}" > "${PREVIOUS_FILE}.tmp"
+  mv -f "${PREVIOUS_FILE}.tmp" "${PREVIOUS_FILE}"
+  printf '%s\n' "${commit}" > "${CURRENT_FILE}.tmp"
+  mv -f "${CURRENT_FILE}.tmp" "${CURRENT_FILE}"
+  chmod 0644 "${CURRENT_FILE}" "${PREVIOUS_FILE}"
+  printf '%s %s previous=%s scope=%s\n' "$(date -u +%FT%TZ)" "${commit}" "${old_commit}" "${scope}" >> "${STATE}/deploy-history.log"
+  chmod 0644 "${STATE}/deploy-history.log"
+  DEPLOY_CLEANUP_SWITCHED=0
+  trap - EXIT
+  rm -f -- "${archive}"
+  rm -rf -- "${basetemp}"
+  echo "DEPLOY_OK commit=${commit} previous=${old_commit} scope=${scope}"
+}
+
+rollback_cmd() {
+  require_root
+  acquire_lock
+  [[ $# -eq 0 ]] || die "rollback takes no arguments"
+  local current previous
+  current=$(read_state "${CURRENT_FILE}" LEGACY)
+  previous=$(read_state "${PREVIOUS_FILE}" NONE)
+  [[ ${previous} != NONE ]] || die "no previous release"
+  ROLLBACK_CLEANUP_CURRENT=${current}
+  ROLLBACK_CLEANUP_STARTED=1
+  trap on_rollback_exit EXIT
+  restore_target "${previous}"
+  health_check all
+  printf '%s\n' "${current}" > "${PREVIOUS_FILE}.tmp"
+  mv -f "${PREVIOUS_FILE}.tmp" "${PREVIOUS_FILE}"
+  printf '%s\n' "${previous}" > "${CURRENT_FILE}.tmp"
+  mv -f "${CURRENT_FILE}.tmp" "${CURRENT_FILE}"
+  chmod 0644 "${CURRENT_FILE}" "${PREVIOUS_FILE}"
+  printf '%s rollback current=%s previous=%s\n' "$(date -u +%FT%TZ)" "${previous}" "${current}" >> "${STATE}/deploy-history.log"
+  ROLLBACK_CLEANUP_STARTED=0
+  trap - EXIT
+  echo "ROLLBACK_OK current=${previous} previous=${current}"
+}
+
+cmd=${1:-status}
+shift || true
+case "${cmd}" in
+  status) status_cmd "$@" ;;
+  deploy) deploy_cmd "$@" ;;
+  rollback) rollback_cmd "$@" ;;
+  *) die "usage: quantbox-release status|deploy|rollback" ;;
+esac

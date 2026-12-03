@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "kind": "v2_validation_channel_protocol",
+  "protocol_id": "validation_channel_v1",
+  "decided_at": "2026-09-28",
+  "authority": "User approved the four-decision plan on 2026-09-28 (\"按你的建议来\"): validation channel, declared 2x/3x leverage, measured taker cost model v3, T6 sandbox-slice binding. The user supplied no account fee tier or per-leg size, so the defaults below were chosen by the assistant and may only be replaced before a shortlist is frozen.",
+  "purpose": "Move the significance test from the 86-trial historical search to data nobody has evaluated, with N equal to the size of a shortlist frozen before that data is read. History keeps screening candidates; it no longer has to prove significance on its own.",
+  "discovery": {
+    "data_boundary": "candidate_spec_v2.HISTORY_END; it moves only on the dates fixed in discovery.history_end_schedule",
+    "history_end_schedule": {
+      "decided_at": "2026-09-28",
+      "authority": "the user approved the proposal on 2026-09-28 (\"1 好啊\") after the zero-N survey (CRYPTO_BRIEF_HANDOFF 15.13) found a deadlock: no advance before the first verdict, and no candidate inside the sandbox that can reach a window, meant no verdict and no advance ever; validation ledger still empty",
+      "replaces": "does_not_authorize 'advancing HISTORY_END before the first validation verdict is recorded'",
+      "boundary_now": "2026-07-12",
+      "first_advance": "2027-01-01",
+      "interval_months": 6,
+      "advance_dates": "2027-01-01, then every six months (2027-07-01, 2028-01-01, ...), 00:00 UTC",
+      "new_boundary": "the advance date itself: after the advance on D, HISTORY_END = D, so data through D 00:00 UTC is history",
+      "fixed_in_advance": "the dates are fixed before anyone knows what the data after 2026-07-12 shows; no advance on another date, none early, none backdated",
+      "precondition": "an advance on D is skipped, and the boundary waits for the next scheduled date, while any frozen shortlist whose window starts before D has a candidate without a recorded verdict: a window is never turned into history before it is judged",
+      "how_applied": "on or after D, one commit sets candidate_spec_v2.HISTORY_END to D; this file is not edited (frozen shortlists bind its sha256); history_end_schedule_status reports the boundary, the next date and whether an advance is due or blocked, and the protocol loader refuses a HISTORY_END that is neither boundary_now nor a scheduled date that has arrived",
+      "unchanged_by_an_advance": "frozen gate thresholds, the global trial ledger and its N, closed hunting grounds (M1, M2 and M3 stay closed), every historical verdict and the frozen defaults that reproduce them (registration as_of 2026-07-12), window_start_rule and the shortlist budget; a candidate evaluated before an advance is not re-read on the extended history for free: a re-run is a new look",
+      "paper_m1_v1": "unaffected: its membership, measures and single verdict are fixed by its own protocol, and its history-equality check stays bound to the end of the frozen v1 join (2026-07-12), the boundary when it was registered",
+      "expected_yield": "the user decided on 2026-09-28 to stop the server, so the streams only it collected (Binance liquidations, OKX order-book microstructure, rubik open interest) end at the final pull, about five to seven weeks each; the first advance mainly adds about six months of public OKX bars and funding and Binance Vision metrics"
+    },
+    "spec_declaration": {"field": "significance_policy", "value": "validation_channel_v1"},
+    "blocking_gates": [
+      "gate_1_edge_over_cost",
+      "gate_3_survival",
+      "gate_4_orthogonality",
+      "gate_5_min_independent_events",
+      "gate_7_shuffle"
+    ],
+    "disclosure_only_gates": ["gate_2_global_dsr", "gate_6_mechanism"],
+    "gate_2_global_dsr": "still computed with the global ledger N and disclosed; not a blocker for specs that declare this protocol",
+    "gate_6_mechanism": "still computed on the discovery events with the declared falsifiable_prediction and disclosed in the audit (gate_6_mechanism.is_blocking = false); not a blocker for specs that declare this protocol",
+    "gate_6_decision": {
+      "decided_at": "2026-09-28",
+      "authority": "user chose option 1 (\"选1\") on 2026-09-28, while the validation ledger was still empty: compute and report gate 6, do not block on it",
+      "replaces": "gate_6_mechanism in blocking_gates, never used for a freeze",
+      "evidence": "pipeline calibration 2026-09-28 (reports/v2_pipeline_calibration, code 0ce3b94), 8 correlated variants per synthetic world: with a planted per-event SR ~0.21 whose declared mechanism is true, discovery passed 12.4% of candidates with gate 6 blocking and would have passed 73.3% without it; end to end 26/100 worlds were validated, against 66/100 with every discovery gate removed. Noise worlds planned no window even with every discovery gate removed (0/200 worlds at 8 candidates, 0/300 at 24), so false positives stay controlled by the frozen forward window",
+      "limit": "the synthetic worlds contain no edge that makes money for a reason other than the declared one; gate 6 still reports that case in the discovery audit and in the verdict artifact, it no longer vetoes it"
+    },
+    "global_trial_ledger": "unchanged: every discovery evaluation records one trial",
+    "cost_model": "specs that declare this protocol must declare cost_assumption.model=measured_taker_v3 with a committed snapshot pinned by sha256 (cost_model_v3.py, first snapshot measured_taker_v3_20260928); the frozen v2.27 tiers stay the only cost model for every other spec",
+    "execution_wrapper": "standard v2: leverage declared in {2, 3, 5}, stop_fraction declared 0.5",
+    "specs_without_the_declaration": "unchanged; gates 2 and 6 keep blocking, historical verdicts are not re-read under this protocol"
+  },
+  "validation": {
+    "window_semantics": "timestamps t with window_start < t <= window_end, both at 00:00 UTC",
+    "window_start_rule": "next_utc_midnight_after_freeze",
+    "window_start_rule_text": "window_start = the UTC date of frozen_at + 1 day, i.e. the first 00:00 UTC strictly after the freeze; frozen_at may be neither in the future nor backdated (5-minute tolerance). No part of a window has happened when its shortlist is frozen, so nothing anyone saw before the freeze can have been fitted to it",
+    "max_shortlists_per_365_days": 4,
+    "window_rule_decision": {
+      "decided_at": "2026-09-28",
+      "authority": "the user handed the programme to the assistant on 2026-09-28 (\"全程交给你了，继续吧\") after it proposed exactly this rule; validation ledger still empty",
+      "replaces": "first_window_start 2026-07-12 and first_epoch_end 2026-10-10: any window_start >= HISTORY_END was accepted and only a shared start day was refused, so a shortlist frozen late could start in the past (e.g. 07-13) and be designed after seeing an earlier verdict on almost the same data",
+      "cost": "data between HISTORY_END (2026-07-12) and the first freeze is used neither for discovery nor for validation; it stays unread by any candidate and available to a later, separately decided advance of HISTORY_END",
+      "error_budget": "under the null a shortlist is validated with probability <= 0.05 (DSR >= 0.95 at N = shortlist size; the pipeline calibration measured about 1.5% per 3-member shortlist at forced 90-180 day windows), so 4 shortlists in any 365 days allow at most 0.2 expected false validations a year (about 0.06 measured)"
+    },
+    "shortlist_max_candidates": 3,
+    "one_shortlist_per_window_start": true,
+    "freeze_before_read": "A shortlist is frozen in reports/v2_validation_ledger.json before any performance of its window is computed. The runner must refuse unfrozen trials, windows that have not closed and candidates that already have a verdict.",
+    "n_trials_for_dsr": "number of candidates in the frozen shortlist",
+    "dsr_threshold": 0.95,
+    "horizon_rule": {
+      "planning_per_event_sr": "min(planning_sr_ceiling, discovery per-event SR of net margin returns - selection_sr0)",
+      "selection_sr0": "E[max of n_screened independent standard normals] / sqrt(discovery_events - 1): the DSR's SR0, the best SR a search of n_screened null candidates is expected to find by luck",
+      "n_screened": "distinct trial_ids whose returns were first computed on the real corpus on or after screened_since 00:00 UTC, counted from the global trial ledger (recorded_at) and the look log (every history-scope real-corpus backtest, registered or not; v2_look_log), the candidate's own included; at least 1; frozen with the shortlist, and recounted as of frozen_at before its window is read (a shortlist that under-reported it cannot be read)",
+      "n_screened_look_log": {
+        "decided_at": "2026-09-28",
+        "authority": "the user handed the programme to the assistant on 2026-09-28 (\"全程交给你了，继续吧\") after it named this loophole; validation ledger still empty",
+        "replaces": "global trial-ledger entries only: a variant whose returns were computed through the execution shell without registering it left no trace, so running many variants and registering the best one would have under-counted the search",
+        "limit": "code that settles trades from raw bars by itself leaves no entry; the protocol forbids exploring that way"
+      },
+      "screened_since": "2026-09-27",
+      "screened_since_note": "the channel was adopted on 2026-09-28 CST = 2026-09-27 UTC; the last pre-channel ledger entry was recorded 2026-08-22, so no historical look is counted",
+      "replaces": "planning_sr_haircut 0.5 of the 2026-09-28 draft, never used for a freeze; user approval 2026-09-28 (overfitting review item 3, \"按筛选数量打折\")",
+      "evidence": "pipeline calibration 2026-09-28 (reports/v2_pipeline_calibration, code 0ce3b94): 8 correlated variants per synthetic world, planted per-event SR ~0.2: the fixed 50% haircut under-planned the realized window SR by 0.071 and made most real edges unplannable within 360 days (end-to-end validated 17/100 worlds); SR0 deflation by the number screened was within 0.035 (raw count) of the window SR and validated 26/100; noise worlds 0/200 under every rule",
+      "planning_sr_ceiling": 0.2,
+      "min_events": "smallest T >= 20 whose normal-case required per-event SR (prereg_feasibility.required_per_event_sr, N = shortlist size) is <= the planning SR",
+      "min_horizon_days": 90,
+      "horizon_step_days": 30,
+      "max_horizon_days": 360,
+      "if_longer_than_max": "the candidate cannot be shortlisted in this window (underpowered by design)"
+    },
+    "pass_requires": [
+      "window_end has passed and the corpus has been refreshed through window_end with closed UTC days only",
+      "deflated Sharpe probability >= 0.95 on window events with N = shortlist size",
+      "mean net margin return > 0 under the cost model frozen in the spec",
+      "no actual liquidation and no stress-edge failure on window events (survival gates as in discovery)",
+      "signal frequency and mean holding time within the layer-3 behaviour tolerance of discovery"
+    ],
+    "verdicts": ["validated", "rejected", "underpowered"],
+    "underpowered_when": "window events < 20, or < 50% of the planned minimum events",
+    "verdict_rule": {
+      "fixed_before_any_freeze": "2026-09-28, while the validation ledger was still empty; after the first freeze this file is bound by protocol_sha256 and the runner refuses any drift",
+      "membership": "an event belongs to the window when window_start < entry_ts <= window_end; the frozen spec runs continuously from its backtest_window.start with data read through the window_end 00:00 bar, so warm-ups, expanding normalisations, grid phase and position occupancy continue from discovery; an event still open at window_end is marked at the last close (the shell's window_end exit) and counted",
+      "corpus": "before the read is opened, from timestamps only: every spec symbol has its 1h bar at window_end 00:00 and at most corpus_max_missing_hour_fraction of the window's hourly bars missing; when the evaluation consumes funding, the last settlement is at most corpus_funding_max_staleness_hours before window_end; when it consumes basis, the same bar rule applies to basis_1h",
+      "discovery_reproduction": "before the read is opened, re-running the frozen spec at the discovery as_of must reproduce the frozen discovery audit's backtest_summary (n_events, avg_gross_margin_ret, avg_net_margin_ret, median_net_margin_ret, liquidation_events, edge_over_cost_ratio) exactly",
+      "order": "underpowered is decided first; otherwise validated iff every item of validated_iff holds; otherwise rejected",
+      "min_window_events": 20,
+      "min_fraction_of_planned_events": 0.5,
+      "corpus_max_missing_hour_fraction": 0.01,
+      "corpus_funding_max_staleness_hours": 8,
+      "behaviour_frequency_rel_tolerance": 0.5,
+      "behaviour_hold_rel_tolerance": 0.5,
+      "validated_iff": [
+        "deflated_sharpe(net_margin_ret of the window events, n_trials = n_validation) passes the 0.95 threshold",
+        "mean net_margin_ret of the window events > 0",
+        "no window event was liquidated",
+        "the discovery survival gates (run_survival_gates, or run_basket_survival_gates for baskets) report no blocker on the window events: stress-adjusted edge over cost and funding persistence as in discovery, MAE disclosure-only as in discovery",
+        "v2_layer3_consistency.check_behaviour_reconciliation(discovery events, window events) passes with the two tolerances above"
+      ],
+      "disclosed_not_judged": "the window's gate-1 edge/cost and gate-5 event count from run_backtest; gate 6 (the declared mechanism interaction test, v2_layer2_gates.run_mechanism_gate) recomputed on the window events; the frozen discovery audit's gate-6 block, copied into the artifact",
+      "look_accounting": "the runner appends a window_read entry before any window performance is computed; a failure after that is appended as window_read_failure and can only be settled by a user ruling, never by re-running"
+    },
+    "one_verdict_per_candidate_per_window": true,
+    "interim_looks": "not allowed to change anything; the verdict is computed once, after window_end",
+    "a_validated_verdict_does_not_authorize": [
+      "demo or live orders (those need the 90-day execution evidence clock and a separate user authorization)",
+      "changing the candidate",
+      "reusing the window for another shortlist"
+    ]
+  },
+  "defaults": {
+    "per_leg_notional_usdt": 1000,
+    "taker_fee_bps_per_side": 5.0,
+    "fee_source": "OKX public taker tier (0.05%); replace only by a declared account tier before a shortlist is frozen"
+  },
+  "does_not_authorize": [
+    "demo or live orders",
+    "maker execution",
+    "advancing HISTORY_END other than on the dates fixed in discovery.history_end_schedule",
+    "re-running already rejected candidates for free",
+    "changing frozen gate thresholds, the global ledger or existing protocol files"
+  ]
+}

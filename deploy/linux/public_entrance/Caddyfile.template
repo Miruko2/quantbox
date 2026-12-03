@@ -1,0 +1,58 @@
+{
+	admin off
+	persist_config off
+	servers {
+		protocols h1 h2
+	}
+}
+http://__QB_PUBLIC_HOST__ {
+	redir https://{host}{uri} permanent
+}
+http:// {
+	abort
+}
+__QB_PUBLIC_HOST__ {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+		}
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	log {
+		output file /var/log/caddy/quantbox-public-access.log {
+			roll_size 5MiB
+			roll_keep 4
+			roll_keep_for 336h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+			}
+		}
+	}
+	@public {
+		method GET HEAD
+		path / /api/paper-trading /api/wallpaper /static/css/qb.css /static/js/api.js /static/js/qb_ui.js /static/js/paper.js /static/js/main.js /static/echarts.min.js /static/manifest.json /static/icon.svg
+	}
+	handle @public {
+		reverse_proxy 127.0.0.1:8321 {
+			header_up X-Quantbox-Public-Entrance "1"
+			header_up -X-Forwarded-For
+			header_up -Authorization
+		}
+	}
+	handle {
+		respond 403
+	}
+}

@@ -1,0 +1,17 @@
+[Unit]
+Description=Quantbox daily OKX rubik OI collection schedule (UTC 00:20)
+Documentation=file:///opt/quantbox/deploy/linux/README.md
+
+[Timer]
+# After the UTC day boundary (and after exec-audit at 00:10) so the just-closed
+# UTC day's 1H rows are final. The in-progress 1D bucket (16:00 UTC boundary)
+# is absorbed by the collector's 2-period overlap refresh on every run, so any
+# daily time would be correct; this slot just avoids overlapping other units.
+# Persistent=true: if the box was down at the scheduled time, run on next boot -
+# within the 30d/180d retention windows this still loses nothing.
+OnCalendar=*-*-* 00:20:00 UTC
+Persistent=true
+Unit=quantbox-oi-collect.service
+
+[Install]
+WantedBy=timers.target
